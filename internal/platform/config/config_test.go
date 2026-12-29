@@ -84,6 +84,10 @@ func TestLoadOverridesAndConnectionStringEscaping(t *testing.T) {
 		"RATE_LIMIT_WINDOW":           "30s",
 		"RATE_LIMIT_FAIL_CLOSED":      "false",
 		"RATE_LIMIT_KEY_PREFIX":       "custom:",
+		"CUSTOMER_PII_ENCRYPTION_KEY": "test-production-pii-encryption-key-32-bytes",
+		"KYC_PRIVATE_OBJECT_ROOT":     "/var/lib/nusantara/private-kyc",
+		"KYC_UPLOAD_MAX_BYTES":        "5242880",
+		"KYC_UPLOAD_URL_TTL":          "2m",
 	}
 
 	cfg, err := load(mapLookup(values))
@@ -123,6 +127,9 @@ func TestLoadOverridesAndConnectionStringEscaping(t *testing.T) {
 	if cfg.RateLimit.Enabled || cfg.RateLimit.Requests != 9 || cfg.RateLimit.FailClosed || cfg.RateLimit.Window != 30*time.Second {
 		t.Fatalf("unexpected rate limit config: %+v", cfg.RateLimit)
 	}
+	if cfg.Customer.UploadMaxBytes != 5242880 || cfg.Customer.UploadURLTTL != 2*time.Minute || cfg.Customer.ObjectRoot != "/var/lib/nusantara/private-kyc" {
+		t.Fatalf("unexpected customer config: %+v", cfg.Customer)
+	}
 }
 
 func TestLoadURLsTakePrecedence(t *testing.T) {
@@ -133,6 +140,7 @@ func TestLoadURLsTakePrecedence(t *testing.T) {
 		"IDENTITY_JWT_SECRET":         "test-production-signing-secret-at-least-32-bytes",
 		"IDENTITY_TOKEN_PEPPER":       "test-production-token-pepper-at-least-16-bytes",
 		"IDENTITY_MFA_ENCRYPTION_KEY": "test-production-mfa-encryption-secret",
+		"CUSTOMER_PII_ENCRYPTION_KEY": "test-production-pii-encryption-key-32-bytes",
 		"DB_SSLMODE":                  "disable",
 		"REDIS_ADDR":                  "not-a-host-port",
 		"RATE_LIMIT_ENABLED":          "false",

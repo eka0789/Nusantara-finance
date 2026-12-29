@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -85,7 +86,7 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrations up: %v", err)
 	}
-	if up.Version != 2 || up.Dirty || !up.Changed {
+	if up.Version != 3 || up.Dirty || !up.Changed {
 		t.Fatalf("unexpected first migration state: %+v", up)
 	}
 	t.Cleanup(func() { rollbackTestDatabase(t, databaseURL) })
@@ -94,11 +95,11 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second migrations up: %v", err)
 	}
-	if again.Version != 2 || again.Dirty || again.Changed {
+	if again.Version != 3 || again.Dirty || again.Changed {
 		t.Fatalf("second up should be a no-op: %+v", again)
 	}
 	version, err := platformmigrations.Version(databaseURL)
-	if err != nil || version.Version != 2 || version.Dirty || version.Changed {
+	if err != nil || version.Version != 3 || version.Dirty || version.Changed {
 		t.Fatalf("unexpected version state: %+v err=%v", version, err)
 	}
 
@@ -318,6 +319,189 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 		t.Fatalf("new password login: %v", err)
 	}
 
+	// Phase 3 customer/KYC flow over HTTP: profile with encrypted PII, consent,
+	// address, private document upload/download, submit, manual review with
+	// RBAC + IDOR checks, provider-gated approval, and expiry.
+	kycCustomer := registerOne("kyc-customer-" + uuid.NewString() + "@example.test")
+	kycReviewer := registerOne("kyc-reviewer-" + uuid.NewString() + "@example.test")
+	if _, err = application.DB().Pool().Exec(ctx, `INSERT INTO identity.user_roles(user_id,role_id) SELECT $1::uuid,id FROM identity.roles WHERE code='KYC_ANALYST' ON CONFLICT DO NOTHING`, kycReviewer.ID); err != nil {
+		t.Fatal(err)
+	}
+	customerPair := login(kycCustomer.Email)
+	reviewerPair := login(kycReviewer.Email)
+	custAuth := map[string]string{"Authorization": "Bearer " + customerPair.Access}
+	revAuth := map[string]string{"Authorization": "Bearer " + reviewerPair.Access}
+
+	profileResp := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/profiles", map[string]string{
+		"fullName": "Budi Santoso", "dateOfBirth": "1990-01-15", "identityNumber": "3273010101809999",
+	}, custAuth)
+	if profileResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create profile status=%d body=%s", profileResp.StatusCode, profileResp.Body)
+	}
+	if strings.Contains(profileResp.Body, "3273010101809999") {
+		t.Fatalf("profile response leaked full identity number: %s", profileResp.Body)
+	}
+	var profileEnv struct {
+		Data struct {
+			KYCStatus      string `json:"kycStatus"`
+			CaseID         string `json:"kycCaseId"`
+			IdentityMasked string `json:"identityNumberMasked"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(profileResp.Body), &profileEnv); err != nil {
+		t.Fatal(err)
+	}
+	if profileEnv.Data.KYCStatus != "DRAFT" || profileEnv.Data.CaseID == "" || !strings.Contains(profileEnv.Data.IdentityMasked, "9999") {
+		t.Fatalf("unexpected profile: %+v body=%s", profileEnv.Data, profileResp.Body)
+	}
+	caseID := profileEnv.Data.CaseID
+
+	// Another customer must not read this profile (IDOR).
+	otherPair := login(registerOne("kyc-other-" + uuid.NewString() + "@example.test").Email)
+	idor := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/customer/profiles/"+kycCustomer.ID, nil, map[string]string{"Authorization": "Bearer " + otherPair.Access})
+	if idor.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-customer profile read status=%d body=%s", idor.StatusCode, idor.Body)
+	}
+
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/consents", map[string]any{"purpose": "kyc_processing", "version": "1.0", "granted": true}, custAuth); r.StatusCode != http.StatusOK {
+		t.Fatalf("record consent status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/addresses", map[string]string{"label": "home", "address": "Jl. Merdeka No. 1, Jakarta"}, custAuth); r.StatusCode != http.StatusCreated {
+		t.Fatalf("add address status=%d body=%s", r.StatusCode, r.Body)
+	}
+
+	uploadDoc := func(contentType string, body []byte) httpResult {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+caseID+"/documents?kind=identity_front", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set("Authorization", "Bearer "+customerPair.Access)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return httpResult{StatusCode: resp.StatusCode, Header: resp.Header, Body: string(raw)}
+	}
+	pdfBody := append([]byte("%PDF-1.4 fake-id-document "), []byte{0x00, 0xff, 0x01}...)
+	upResp := uploadDoc("application/pdf", pdfBody)
+	if upResp.StatusCode != http.StatusCreated {
+		t.Fatalf("upload pdf status=%d body=%s", upResp.StatusCode, upResp.Body)
+	}
+	var upEnv struct {
+		Data struct {
+			DocumentID  string `json:"documentId"`
+			DownloadURL string `json:"downloadUrl"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(upResp.Body), &upEnv); err != nil {
+		t.Fatal(err)
+	}
+	if upEnv.Data.DocumentID == "" || !strings.Contains(upEnv.Data.DownloadURL, "signature=") {
+		t.Fatalf("unexpected upload response: %s", upResp.Body)
+	}
+	if r := uploadDoc("application/pdf", []byte("%PDF- EICAR-STANDARD-ANTIVIRUS-TEST-FILE")); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("malware-marker document status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := uploadDoc("image/png", pdfBody); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("content-type mismatch status=%d body=%s", r.StatusCode, r.Body)
+	}
+
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/submit", map[string]string{}, custAuth); r.StatusCode != http.StatusOK {
+		t.Fatalf("submit KYC status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := uploadDoc("application/pdf", pdfBody); r.StatusCode != http.StatusForbidden {
+		t.Fatalf("upload after submit status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+caseID+"/review", map[string]string{"action": "approve"}, custAuth); r.StatusCode != http.StatusForbidden {
+		t.Fatalf("customer self-review status=%d body=%s", r.StatusCode, r.Body)
+	}
+	queueResp := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/customer/kyc/cases", nil, revAuth)
+	if queueResp.StatusCode != http.StatusOK || !strings.Contains(queueResp.Body, caseID) {
+		t.Fatalf("review queue status=%d body=%s", queueResp.StatusCode, queueResp.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+caseID+"/review", map[string]string{"action": "approve"}, revAuth); r.StatusCode != http.StatusConflict {
+		t.Fatalf("approve before start_review status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+caseID+"/review", map[string]string{"action": "start_review"}, revAuth); r.StatusCode != http.StatusOK {
+		t.Fatalf("start review status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+caseID+"/review", map[string]string{"action": "approve", "reason": "documents verified"}, revAuth); r.StatusCode != http.StatusOK || !strings.Contains(r.Body, "APPROVED") {
+		t.Fatalf("approve KYC status=%d body=%s", r.StatusCode, r.Body)
+	}
+	// Reviewer may read the (masked) profile; raw identity number never appears.
+	if r := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/customer/profiles/"+kycCustomer.ID, nil, revAuth); r.StatusCode != http.StatusOK || strings.Contains(r.Body, "3273010101809999") {
+		t.Fatalf("reviewer profile read status=%d body=%s", r.StatusCode, r.Body)
+	}
+	// Signed download works for the owner and fails with a tampered signature.
+	dlReq, err := http.NewRequest(http.MethodGet, server.URL+upEnv.Data.DownloadURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dlReq.Header.Set("Authorization", "Bearer "+customerPair.Access)
+	dlResp, err := client.Do(dlReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dlBody, err := io.ReadAll(dlResp.Body)
+	_ = dlResp.Body.Close()
+	if err != nil || dlResp.StatusCode != http.StatusOK || !bytes.Equal(dlBody, pdfBody) {
+		t.Fatalf("signed download status=%d body=%v err=%v", dlResp.StatusCode, dlBody, err)
+	}
+	tamperedURL := server.URL + strings.Replace(upEnv.Data.DownloadURL, "signature=", "signature=00", 1)
+	tamperedReq, err := http.NewRequest(http.MethodGet, tamperedURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedReq.Header.Set("Authorization", "Bearer "+customerPair.Access)
+	tamperedResp, err := client.Do(tamperedReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.ReadAll(tamperedResp.Body)
+	_ = tamperedResp.Body.Close()
+	if tamperedResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("tampered signature status=%d", tamperedResp.StatusCode)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+caseID+"/expire", map[string]string{}, revAuth); r.StatusCode != http.StatusOK || !strings.Contains(r.Body, "EXPIRED") {
+		t.Fatalf("expire KYC status=%d body=%s", r.StatusCode, r.Body)
+	}
+
+	// Provider-reject path: identity ending 0000 cannot be approved, can be rejected.
+	rejectCustomer := registerOne("kyc-reject-" + uuid.NewString() + "@example.test")
+	rejectPair := login(rejectCustomer.Email)
+	rejAuth := map[string]string{"Authorization": "Bearer " + rejectPair.Access}
+	rejProfile := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/profiles", map[string]string{
+		"fullName": "Siti Rahayu", "dateOfBirth": "1995-03-02", "identityNumber": "3273010101800000",
+	}, rejAuth)
+	var rejEnv struct {
+		Data struct {
+			CaseID string `json:"kycCaseId"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(rejProfile.Body), &rejEnv); err != nil || rejEnv.Data.CaseID == "" {
+		t.Fatalf("reject-profile status=%d body=%s err=%v", rejProfile.StatusCode, rejProfile.Body, err)
+	}
+	rejCase := rejEnv.Data.CaseID
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/submit", map[string]string{}, rejAuth); r.StatusCode != http.StatusOK {
+		t.Fatalf("reject-case submit status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+rejCase+"/review", map[string]string{"action": "start_review"}, revAuth); r.StatusCode != http.StatusOK {
+		t.Fatalf("reject-case start_review status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+rejCase+"/review", map[string]string{"action": "approve"}, revAuth); r.StatusCode != http.StatusConflict {
+		t.Fatalf("provider-reject approve status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/customer/kyc/cases/"+rejCase+"/review", map[string]string{"action": "reject", "reason": "provider reject"}, revAuth); r.StatusCode != http.StatusOK || !strings.Contains(r.Body, "REJECTED") {
+		t.Fatalf("reject KYC status=%d body=%s", r.StatusCode, r.Body)
+	}
+
 	// Exercise the real connection pools concurrently under the race detector.
 	const workers = 12
 	var wg sync.WaitGroup
@@ -449,7 +633,7 @@ func integrationConfig(databaseURL, redisURL string) config.Config {
 		},
 		RateLimit: config.RateLimitConfig{
 			Enabled:    true,
-			Requests:   8,
+			Requests:   40,
 			Window:     time.Minute,
 			FailClosed: true,
 			KeyPrefix:  "nf:test:" + uuid.NewString()[:8] + ":",
@@ -465,6 +649,12 @@ func integrationConfig(databaseURL, redisURL string) config.Config {
 			SessionTTL:       24 * time.Hour,
 			LockoutAttempts:  5,
 			LockoutDuration:  15 * time.Minute,
+		},
+		Customer: config.CustomerConfig{
+			PIIEncryptionKey: "integration-test-pii-encryption-key-32-bytes",
+			ObjectRoot:       filepath.Join(os.TempDir(), "nusantara-kyc-test-"+uuid.NewString()),
+			UploadMaxBytes:   10 << 20,
+			UploadURLTTL:     5 * time.Minute,
 		},
 	}
 }

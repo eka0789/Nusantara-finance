@@ -18,3 +18,5 @@ coverage.html
 Thumbs.db
 *.log
 tmp/
+# Private KYC documents: never commit identity documents.
+var/

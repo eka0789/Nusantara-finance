@@ -38,9 +38,21 @@ func TestAccessTokenValidationRejectsTamperingAndWrongAudience(t *testing.T) {
 	if _, err = VerifyAccess(secret, "issuer", "other-audience", raw); err == nil {
 		t.Fatal("wrong audience accepted")
 	}
-	last := raw[:len(raw)-1] + "x"
-	if _, err = VerifyAccess(secret, "issuer", "audience", last); err == nil {
+	// Tamper a fully significant signature character. (The final base64url
+	// character carries padding bits, so flipping it may decode identically
+	// and made this test flaky.)
+	tampered := []byte(raw)
+	pos := len(tampered) - 5
+	if tampered[pos] == 'A' {
+		tampered[pos] = 'B'
+	} else {
+		tampered[pos] = 'A'
+	}
+	if _, err = VerifyAccess(secret, "issuer", "audience", string(tampered)); err == nil {
 		t.Fatal("tampered token accepted")
+	}
+	if _, err = VerifyAccess("a-different-secret-with-at-least-32-bytes", "issuer", "audience", raw); err == nil {
+		t.Fatal("token verified with wrong secret")
 	}
 }
 

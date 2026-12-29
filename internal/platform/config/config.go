@@ -28,6 +28,15 @@ type Config struct {
 	Redis     RedisConfig
 	RateLimit RateLimitConfig
 	Identity  IdentityConfig
+	Customer  CustomerConfig
+}
+
+// CustomerConfig controls encrypted customer PII and private KYC file storage.
+type CustomerConfig struct {
+	PIIEncryptionKey string
+	ObjectRoot       string
+	UploadMaxBytes   int64
+	UploadURLTTL     time.Duration
 }
 
 // AppConfig contains process-level settings.
@@ -225,6 +234,12 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 			LockoutAttempts:  integer(lookup, "IDENTITY_LOCKOUT_ATTEMPTS", 5, &errs),
 			LockoutDuration:  duration(lookup, "IDENTITY_LOCKOUT_DURATION", 15*time.Minute, &errs),
 		},
+		Customer: CustomerConfig{
+			PIIEncryptionKey: get("CUSTOMER_PII_ENCRYPTION_KEY", "development-only-change-this-customer-pii-key"),
+			ObjectRoot:       get("KYC_PRIVATE_OBJECT_ROOT", "./var/private-kyc"),
+			UploadMaxBytes:   int64Value(lookup, "KYC_UPLOAD_MAX_BYTES", 10<<20, &errs),
+			UploadURLTTL:     duration(lookup, "KYC_UPLOAD_URL_TTL", 5*time.Minute, &errs),
+		},
 	}
 
 	cfg.HTTP.TrustedProxies = csv(get("HTTP_TRUSTED_PROXIES", ""))
@@ -397,6 +412,21 @@ func validate(cfg *Config, errs *[]error) {
 	}
 	if cfg.App.IsProduction() && (strings.HasPrefix(cfg.Identity.JWTSecret, "development-only-") || strings.HasPrefix(cfg.Identity.TokenPepper, "development-only-") || strings.HasPrefix(cfg.Identity.MFAEncryptionKey, "development-only-")) {
 		*errs = append(*errs, fmt.Errorf("IDENTITY_JWT_SECRET, IDENTITY_TOKEN_PEPPER, and IDENTITY_MFA_ENCRYPTION_KEY must be set to production secrets"))
+	}
+	if len(cfg.Customer.PIIEncryptionKey) < 32 {
+		*errs = append(*errs, fmt.Errorf("CUSTOMER_PII_ENCRYPTION_KEY must contain at least 32 bytes"))
+	}
+	if cfg.Customer.ObjectRoot == "" {
+		*errs = append(*errs, fmt.Errorf("KYC_PRIVATE_OBJECT_ROOT must not be empty"))
+	}
+	if cfg.Customer.UploadMaxBytes < 1 || cfg.Customer.UploadMaxBytes > 10<<20 {
+		*errs = append(*errs, fmt.Errorf("KYC_UPLOAD_MAX_BYTES must be between 1 and 10485760"))
+	}
+	if cfg.Customer.UploadURLTTL < time.Second || cfg.Customer.UploadURLTTL > time.Hour {
+		*errs = append(*errs, fmt.Errorf("KYC_UPLOAD_URL_TTL must be between 1s and 1h"))
+	}
+	if cfg.App.IsProduction() && strings.HasPrefix(cfg.Customer.PIIEncryptionKey, "development-only-") {
+		*errs = append(*errs, fmt.Errorf("CUSTOMER_PII_ENCRYPTION_KEY must be set to a production secret"))
 	}
 }
 

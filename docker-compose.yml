@@ -32,6 +32,13 @@ x-app-environment: &app-environment
   REDIS_CONNECT_TIMEOUT: ${REDIS_CONNECT_TIMEOUT:-3s}
   REDIS_READ_TIMEOUT: ${REDIS_READ_TIMEOUT:-2s}
   REDIS_WRITE_TIMEOUT: ${REDIS_WRITE_TIMEOUT:-2s}
+  # KYC documents live outside the web root in private storage. The API
+  # container has a read-only rootfs with tmpfs /tmp for local development;
+  # production must inject a private object store instead.
+  KYC_PRIVATE_OBJECT_ROOT: ${KYC_PRIVATE_OBJECT_ROOT:-/tmp/private-kyc}
+  KYC_UPLOAD_MAX_BYTES: ${KYC_UPLOAD_MAX_BYTES:-10485760}
+  KYC_UPLOAD_URL_TTL: ${KYC_UPLOAD_URL_TTL:-5m}
+  CUSTOMER_PII_ENCRYPTION_KEY: ${CUSTOMER_PII_ENCRYPTION_KEY:-development-only-change-this-customer-pii-key}
 
 services:
   postgres:

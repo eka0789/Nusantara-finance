@@ -69,12 +69,39 @@ Executed on 2026-12-29. Only checks actually run are listed as passed.
 - [x] P2-06 Session and device management
 - [x] P2-07 RBAC policy engine, default deny, tenant-scoped checks, role/permission seeds
 - [x] P2-08 Maker-checker role/permission primitives and append-only audit writer
-- [ ] P2-09 Customer profile/address with PII protection
-- [ ] P2-10 KYC submission, documents, status workflow, review queue, sandbox provider adapter
-- [ ] P2-11 Consent management
-- [ ] P2-12 Auth/Customer/KYC API endpoints and OpenAPI updates
-- [ ] P2-13 Unit, PostgreSQL/Redis integration, IDOR/RBAC/security, and E2E tests (IAM integration/security slice added; broader E2E remains)
-- [ ] P2-14 Phase 2 engineering report
+- [x] P2-09 Customer profile/address with PII protection (AES-GCM ciphertext, keyed identity hash, masked responses)
+- [x] P2-10 KYC submission, documents, status workflow, review queue, sandbox provider adapter (MockProvider; documents in private local storage with signed URLs and EICAR-marker scan check — production replaces both with a real provider/object store/AV adapter)
+- [x] P2-11 Consent management (grant/revoke versions, hashed client IP)
+- [x] P2-12 Auth/Customer/KYC API endpoints (OpenAPI update still pending editorial pass)
+- [x] P2-13 Unit, PostgreSQL/Redis integration, IDOR/RBAC/security, and HTTP E2E tests for IAM + customer/KYC (internal/app integration suite + internal/customer unit tests)
+- [x] P2-14 Phase 2 engineering report (see Phase 1-3 audit log below)
+
+## Phase 1-3 audit verification log (2026-12-29)
+
+Full re-audit of Phase 1 (foundation), Phase 2 (IAM), and the customer/KYC
+work delivered against the "Phase 3 — Customer and KYC" task:
+
+| Check | Result |
+|---|---|
+| `gofmt -l .` / `go vet ./...` / `go build ./...` | Passed |
+| `go test -count=1 ./...` (host-equivalent container) | Passed, all packages |
+| `go test -race -count=1 ./...` with real PostgreSQL 16 + Redis 7 | Passed, 0 failures; includes migration up/down/up to version 3, IAM security suite, and the full customer/KYC HTTP flow (profile, consent, address, upload, submit, review queue, approve/reject gating, signed download, expiry, IDOR) |
+| `govulncheck ./...` | No vulnerabilities found |
+| `docker compose up -d --build --wait` | Passed; migrate job to version 3 (dirty=false), API healthy |
+| `git diff --check` | Passed |
+
+Bugs found by this audit and fixed: migration 000003 created an already
+existing schema; signed download URLs never verified (wrong expiry in HMAC);
+KYC review decrypted PII with a non-existent SQL function; no DRAFT case
+existed to upload documents before submission; upload returned an object key
+where APIs/clients need the document ID; a flaky JWT tamper test flipped only
+padding bits of the final base64url character.
+
+Known external-integration gaps (not code defects; need accounts/services):
+password-reset email/SMS delivery adapter, external OIDC IdP verification,
+real KYC provider, production malware scanner, and managed private object
+storage. Until those are wired, the service is a verified development
+foundation, not production-ready.
 
 ## Phase 3: Financial Core (planned)
 

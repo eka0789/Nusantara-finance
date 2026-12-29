@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
 
+	"github.com/nusantara-finance/nusantara-finance/internal/customer"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
@@ -27,6 +28,7 @@ type App struct {
 	redis    *platformredis.Client
 	router   *gin.Engine
 	identity *identity.Service
+	customer *customer.Service
 
 	closeOnce sync.Once
 	closeErr  error
@@ -72,6 +74,18 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize identity service: %w", err)
 	}
+	privateStore, err := customer.NewLocalPrivateStore(cfg.Customer.ObjectRoot, cfg.Customer.PIIEncryptionKey)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize KYC private store: %w", err)
+	}
+	customerService, err := customer.NewService(db.Pool(), identityService, cfg.Customer.PIIEncryptionKey, privateStore, customer.MockProvider{}, cfg.Customer.UploadMaxBytes, cfg.Customer.UploadURLTTL)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize customer service: %w", err)
+	}
 
 	router, err := NewRouter(Dependencies{
 		Config:      cfg,
@@ -79,6 +93,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		Health:      checker,
 		RateLimiter: limiter,
 		Identity:    identityService,
+		Customer:    customerService,
 	})
 	if err != nil {
 		_ = redisClient.Close()
@@ -93,6 +108,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		redis:    redisClient,
 		router:   router,
 		identity: identityService,
+		customer: customerService,
 	}, nil
 }
 
@@ -114,6 +130,9 @@ func (a *App) Redis() *platformredis.Client {
 
 // Identity is exposed for integration tests and internal composition diagnostics.
 func (a *App) Identity() *identity.Service { return a.identity }
+
+// Customer is exposed for integration tests and internal composition diagnostics.
+func (a *App) Customer() *customer.Service { return a.customer }
 
 // Close releases Redis and PostgreSQL resources. It is safe to call more than
 // once; the first close error is returned on every call.

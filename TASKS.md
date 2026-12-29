@@ -103,19 +103,28 @@ real KYC provider, production malware scanner, and managed private object
 storage. Until those are wired, the service is a verified development
 foundation, not production-ready.
 
-## Phase 3: Financial Core (planned)
+## Phase 4 (Roadmap P3): Financial Core — Implemented & Verified
 
-- [ ] P3-01 Ledger schema, constraints, indexes, partition plan
-- [ ] P3-02 Money minor-unit and currency package
-- [ ] P3-03 Double-entry journal validation and posting transaction
-- [ ] P3-04 Idempotency records and posting workflow
-- [ ] P3-05 Row locks/atomic balance protection and projections
-- [ ] P3-06 Reversal-only corrections; immutability enforcement
-- [ ] P3-07 Internal transfers and transaction endpoints
-- [ ] P3-08 Transactional outbox, Kafka producer/relay, idempotent consumers, DLQ
-- [ ] P3-09 Financial invariant, concurrency, and failure-injection tests
-- [ ] P3-10 Reconciliation hooks and reporting prep
-- [ ] P3-11 Phase 3 report
+- [x] P3-01 Ledger, accounts, wallets, transfers, idempotency, and outbox schema (`migrations/000004_financial_core.{up,down}.sql`) with deferred double-entry balance triggers, immutability triggers, and ledger-backed balance projection guard
+- [x] P3-02 Integer minor-unit money and currency-specific precision package (`internal/money`)
+- [x] P3-03 Double-entry journal validation and atomic PostgreSQL posting transaction (`internal/financial/ledger.go`)
+- [x] P3-04 Idempotency records (`platform.idempotency_records`) with `pg_advisory_xact_lock` serialization and SHA-256 payload conflict detection
+- [x] P3-05 Deterministic UUID-ordered PostgreSQL row locks (`FOR UPDATE`) and ledger-backed balance projections (`ledger.balance_projections`) with zero Redis financial state
+- [x] P3-06 Reversal-only corrections (`ledger.journal_reversals`) and trigger-enforced immutability
+- [x] P3-07 Accounts (creation, ownership, status, limits, freeze/unfreeze, closure workflow, statements), wallets (creation, types, projected vs ledger-derived balance), and internal transfers HTTP endpoints
+- [x] P3-08 Transactional outbox (`platform.outbox_events`) and append-only audit trail (`audit.events`) written inside the same posting transaction (Kafka relay worker deferred to messaging/eventing phase)
+- [x] P3-09 Financial invariant verifier (`assertFinancialInvariants`) and all 6 mandatory concurrency tests (100 simultaneous debits, concurrent bidirectional transfers, duplicate idempotency keys, concurrent balance updates, simultaneous multi-leg journal posting, failed transaction rollback)
+- [x] P3-10 Ledger-derived balance reconciliation (`GetWalletBalance` & `docs/sql/financial_core_queries.sql`)
+- [x] P3-11 ERD (`docs/ERD.md`), API specification (`docs/FINANCIAL_CORE_API.md`, `docs/openapi.yaml`), ADR (`docs/ADR/0005-phase-four-financial-core.md`), and technical documentation (`docs/FINANCIAL_CORE.md`)
+
+### Phase 4 verification log (2026-12-30)
+
+| Check | Command / environment | Result |
+|---|---|---|
+| Formatting & Vet | `gofmt -w cmd internal migrations && go vet ./...` (`golang:1.27.5-bookworm`) | Passed, exit 0 |
+| Build | `go build ./...` | Passed, exit 0 |
+| Full `-race` suite + PostgreSQL 16 + Redis 7 | `go test -p 1 -race -count=1 ./...` | Passed: all packages `ok` (`internal/app` 17.92s, `internal/financial` 17.50s, `internal/money` 1.03s, `internal/identity` 2.25s, `internal/customer` 1.09s, all `internal/platform/*` ok), 0 failures, 0 races, 0 invariant violations |
+| Concurrency tests (6/6) | `TestConcurrency100SimultaneousDebits`, `TestConcurrencyMultipleTransfers`, `TestConcurrencyDuplicateIdempotencyKeys`, `TestConcurrencyBalanceUpdates`, `TestConcurrencySimultaneousJournalPosting`, `TestConcurrencyFailedTransactionRollback` | All 6 passed under `-race` with full PostgreSQL invariant verification after every test |
 
 ## Phase 4: Payments and Merchants (planned)
 

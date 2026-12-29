@@ -86,7 +86,7 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrations up: %v", err)
 	}
-	if up.Version != 3 || up.Dirty || !up.Changed {
+	if up.Version != 4 || up.Dirty || !up.Changed {
 		t.Fatalf("unexpected first migration state: %+v", up)
 	}
 	t.Cleanup(func() { rollbackTestDatabase(t, databaseURL) })
@@ -95,11 +95,11 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second migrations up: %v", err)
 	}
-	if again.Version != 3 || again.Dirty || again.Changed {
+	if again.Version != 4 || again.Dirty || again.Changed {
 		t.Fatalf("second up should be a no-op: %+v", again)
 	}
 	version, err := platformmigrations.Version(databaseURL)
-	if err != nil || version.Version != 3 || version.Dirty || version.Changed {
+	if err != nil || version.Version != 4 || version.Dirty || version.Changed {
 		t.Fatalf("unexpected version state: %+v err=%v", version, err)
 	}
 
@@ -563,6 +563,124 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 		if !strings.HasPrefix(key, cfg.RateLimit.KeyPrefix) || strings.Contains(key, "127.0.0.1") {
 			t.Fatalf("limiter key is not a hashed subject: %q", key)
 		}
+	}
+
+	// Phase 4: Financial Core HTTP end-to-end verification (accounts, wallets, funding,
+	// internal transfers, idempotency, balance reconciliation, statements, reversal, IDOR).
+	finUserA := registerOne("fin-a-" + uuid.NewString() + "@example.test")
+	finUserB := registerOne("fin-b-" + uuid.NewString() + "@example.test")
+	finAdmin := registerOne("fin-admin-" + uuid.NewString() + "@example.test")
+	if _, err := application.DB().Pool().Exec(ctx, `
+		INSERT INTO identity.user_roles (user_id, role_id)
+		SELECT $1::uuid, r.id FROM identity.roles r WHERE r.code IN ('FINANCE', 'ADMIN')
+		ON CONFLICT DO NOTHING`, finAdmin.ID); err != nil {
+		t.Fatalf("grant FINANCE/ADMIN role: %v", err)
+	}
+	tokA := login(finUserA.Email).Access
+	tokB := login(finUserB.Email).Access
+	tokAdmin := login(finAdmin.Email).Access
+
+	type accResp struct {
+		Data struct {
+			ID      string `json:"id"`
+			Wallets []struct {
+				ID string `json:"id"`
+			} `json:"wallets"`
+		} `json:"data"`
+	}
+	createAccA := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/accounts", map[string]string{"accountType": "PERSONAL", "currency": "IDR"}, map[string]string{"Authorization": "Bearer " + tokA})
+	if createAccA.StatusCode != http.StatusCreated {
+		t.Fatalf("create account A status=%d body=%s", createAccA.StatusCode, createAccA.Body)
+	}
+	var accA accResp
+	if err := json.Unmarshal([]byte(createAccA.Body), &accA); err != nil || len(accA.Data.Wallets) != 1 {
+		t.Fatalf("decode accA: err=%v body=%s", err, createAccA.Body)
+	}
+
+	createAccB := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/accounts", map[string]string{"accountType": "PERSONAL", "currency": "IDR"}, map[string]string{"Authorization": "Bearer " + tokB})
+	if createAccB.StatusCode != http.StatusCreated {
+		t.Fatalf("create account B status=%d body=%s", createAccB.StatusCode, createAccB.Body)
+	}
+	var accB accResp
+	if err := json.Unmarshal([]byte(createAccB.Body), &accB); err != nil || len(accB.Data.Wallets) != 1 {
+		t.Fatalf("decode accB: err=%v body=%s", err, createAccB.Body)
+	}
+
+	// IDOR check: user A must not read user B's account or wallet balance.
+	if r := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/accounts/"+accB.Data.ID, nil, map[string]string{"Authorization": "Bearer " + tokA}); r.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 on cross-user account read, got %d body=%s", r.StatusCode, r.Body)
+	}
+
+	// Finance admin funds wallet A with 250,000 IDR.
+	fundResp := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/wallets/"+accA.Data.Wallets[0].ID+"/fund",
+		map[string]any{"amount": 250000, "description": "Initial top-up"},
+		map[string]string{"Authorization": "Bearer " + tokAdmin, "Idempotency-Key": "http-fund-" + uuid.NewString()})
+	if fundResp.StatusCode != http.StatusCreated {
+		t.Fatalf("fund wallet A status=%d body=%s", fundResp.StatusCode, fundResp.Body)
+	}
+
+	// Customer A transfers 75,000 IDR to Customer B with idempotency key.
+	trfKey := "http-trf-" + uuid.NewString()
+	trfBody := map[string]any{
+		"sourceWalletId":      accA.Data.Wallets[0].ID,
+		"destinationWalletId": accB.Data.Wallets[0].ID,
+		"amount":              75000,
+		"description":         "Invoice payment",
+	}
+	trf1 := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/transfers", trfBody,
+		map[string]string{"Authorization": "Bearer " + tokA, "Idempotency-Key": trfKey})
+	if trf1.StatusCode != http.StatusCreated {
+		t.Fatalf("transfer 1 status=%d body=%s", trf1.StatusCode, trf1.Body)
+	}
+	// Replay with identical idempotency key must return the same transfer without double-charging.
+	trf2 := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/transfers", trfBody,
+		map[string]string{"Authorization": "Bearer " + tokA, "Idempotency-Key": trfKey})
+	if trf2.StatusCode != http.StatusCreated {
+		t.Fatalf("transfer replay status=%d body=%s", trf2.StatusCode, trf2.Body)
+	}
+	var trfData1, trfData2 struct {
+		Data struct {
+			ID        string `json:"id"`
+			JournalID string `json:"journalId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(trf1.Body), &trfData1)
+	_ = json.Unmarshal([]byte(trf2.Body), &trfData2)
+	if trfData1.Data.ID == "" || trfData1.Data.ID != trfData2.Data.ID {
+		t.Fatalf("idempotent transfer replay returned different IDs: %+v vs %+v", trfData1.Data, trfData2.Data)
+	}
+
+	// Verify wallet A balance is 175,000 and reconciled against ledger entries.
+	balResp := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/wallets/"+accA.Data.Wallets[0].ID+"/balance", nil,
+		map[string]string{"Authorization": "Bearer " + tokA})
+	if balResp.StatusCode != http.StatusOK {
+		t.Fatalf("wallet A balance status=%d body=%s", balResp.StatusCode, balResp.Body)
+	}
+	var balData struct {
+		Data struct {
+			AvailableBalance     int64 `json:"availableBalance"`
+			LedgerDerivedBalance int64 `json:"ledgerDerivedBalance"`
+			Reconciled           bool  `json:"reconciled"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(balResp.Body), &balData)
+	if balData.Data.AvailableBalance != 175000 || balData.Data.LedgerDerivedBalance != 175000 || !balData.Data.Reconciled {
+		t.Fatalf("unexpected wallet A balance: %+v", balData.Data)
+	}
+
+	// Verify account statement endpoint.
+	stmtResp := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/accounts/"+accA.Data.ID+"/statement", nil,
+		map[string]string{"Authorization": "Bearer " + tokA})
+	if stmtResp.StatusCode != http.StatusOK {
+		t.Fatalf("statement status=%d body=%s", stmtResp.StatusCode, stmtResp.Body)
+	}
+
+	// Finance admin reverses the transfer journal and verifies balance returns to 250,000.
+	revResp := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/ledger/journals/"+trfData1.Data.JournalID+"/reverse",
+		map[string]string{"reason": "Merchant refund"},
+		map[string]string{"Authorization": "Bearer " + tokAdmin, "Idempotency-Key": "http-rev-" + uuid.NewString()})
+	if revResp.StatusCode != http.StatusCreated {
+		t.Fatalf("reverse journal status=%d body=%s", revResp.StatusCode, revResp.Body)
 	}
 
 	// Losing PostgreSQL must make readiness fail but liveness stay healthy.

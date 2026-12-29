@@ -14,6 +14,10 @@ servers:
 tags:
   - name: Health
   - name: Service
+  - name: Accounts
+  - name: Wallets
+  - name: Transfers
+  - name: Ledger
 paths:
   /api/v1/identity/register:
     post:
@@ -327,6 +331,183 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/accounts:
+    post:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: createAccount
+      summary: Create a financial account with default limits and MAIN wallet
+      responses:
+        "201": {description: Account created}
+        "400": {description: Invalid input}
+        "403": {description: Forbidden}
+    get:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: listMyAccounts
+      summary: List accounts owned by the authenticated principal
+      responses:
+        "200": {description: Account list}
+  /api/v1/accounts/{accountID}:
+    get:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: getAccount
+      summary: Get account details, limits, and wallets
+      responses:
+        "200": {description: Account details}
+        "403": {description: Forbidden}
+        "404": {description: Not found}
+  /api/v1/accounts/{accountID}/limits:
+    put:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: updateAccountLimits
+      summary: Update account debit/credit/balance limits
+      responses:
+        "200": {description: Limits updated}
+  /api/v1/accounts/{accountID}/freeze:
+    post:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: freezeAccount
+      summary: Freeze account and cascade freeze to its wallets and ledger accounts
+      responses:
+        "200": {description: Account frozen}
+  /api/v1/accounts/{accountID}/unfreeze:
+    post:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: unfreezeAccount
+      summary: Unfreeze account and its wallets
+      responses:
+        "200": {description: Account unfrozen}
+  /api/v1/accounts/{accountID}/closure/request:
+    post:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: requestAccountClosure
+      summary: Request account closure (CLOSURE_PENDING)
+      responses:
+        "200": {description: Closure requested}
+  /api/v1/accounts/{accountID}/closure/complete:
+    post:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: completeAccountClosure
+      summary: Permanently close account after verifying zero balances
+      responses:
+        "200": {description: Account closed}
+        "409": {description: Non-zero balance or invalid state}
+  /api/v1/accounts/{accountID}/statement:
+    get:
+      tags: [Accounts]
+      security: [{BearerAuth: []}]
+      operationId: getAccountStatement
+      summary: Retrieve period-bounded ledger-derived account statement
+      responses:
+        "200": {description: Account statement}
+  /api/v1/accounts/{accountID}/wallets:
+    post:
+      tags: [Wallets]
+      security: [{BearerAuth: []}]
+      operationId: createWallet
+      summary: Create a wallet linked 1:1 to a liability ledger account
+      responses:
+        "201": {description: Wallet created}
+  /api/v1/wallets/{walletID}:
+    get:
+      tags: [Wallets]
+      security: [{BearerAuth: []}]
+      operationId: getWallet
+      summary: Get wallet details and projected balance
+      responses:
+        "200": {description: Wallet details}
+  /api/v1/wallets/{walletID}/balance:
+    get:
+      tags: [Wallets]
+      security: [{BearerAuth: []}]
+      operationId: getWalletBalance
+      summary: Get projected balance, live ledger-derived balance, and parity check
+      responses:
+        "200": {description: Wallet balance}
+  /api/v1/wallets/{walletID}/fund:
+    post:
+      tags: [Wallets]
+      security: [{BearerAuth: []}]
+      operationId: fundWallet
+      summary: Fund a wallet via a balanced double-entry FUNDING journal
+      responses:
+        "201": {description: Funding journal posted}
+  /api/v1/wallets/{walletID}/debit:
+    post:
+      tags: [Wallets]
+      security: [{BearerAuth: []}]
+      operationId: debitWallet
+      summary: Debit a wallet via a balanced double-entry WITHDRAWAL journal
+      responses:
+        "201": {description: Withdrawal journal posted}
+        "422": {description: Insufficient funds or limit exceeded}
+  /api/v1/transfers:
+    post:
+      tags: [Transfers]
+      security: [{BearerAuth: []}]
+      operationId: createTransfer
+      summary: Execute an atomic idempotent internal transfer between wallets
+      responses:
+        "201": {description: Transfer posted}
+        "409": {description: Idempotency conflict or frozen/closed account}
+        "422": {description: Insufficient funds or limit exceeded}
+  /api/v1/ledger/chart-of-accounts:
+    get:
+      tags: [Ledger]
+      security: [{BearerAuth: []}]
+      operationId: listChartOfAccounts
+      summary: List chart of accounts
+      responses:
+        "200": {description: Chart of accounts}
+  /api/v1/ledger/accounts:
+    post:
+      tags: [Ledger]
+      security: [{BearerAuth: []}]
+      operationId: createLedgerAccount
+      summary: Create a standalone ledger account
+      responses:
+        "201": {description: Ledger account created}
+  /api/v1/ledger/accounts/{ledgerAccountID}:
+    get:
+      tags: [Ledger]
+      security: [{BearerAuth: []}]
+      operationId: getLedgerAccount
+      summary: Get ledger account with projected balance
+      responses:
+        "200": {description: Ledger account details}
+  /api/v1/ledger/journals:
+    post:
+      tags: [Ledger]
+      security: [{BearerAuth: []}]
+      operationId: postJournal
+      summary: Post an atomic balanced double-entry journal
+      responses:
+        "201": {description: Journal posted}
+        "422": {description: Unbalanced journal or insufficient funds}
+  /api/v1/ledger/journals/{journalID}:
+    get:
+      tags: [Ledger]
+      security: [{BearerAuth: []}]
+      operationId: getJournal
+      summary: Get immutable posted journal and entries
+      responses:
+        "200": {description: Journal details}
+  /api/v1/ledger/journals/{journalID}/reverse:
+    post:
+      tags: [Ledger]
+      security: [{BearerAuth: []}]
+      operationId: reverseJournal
+      summary: Reverse a posted journal by creating an offsetting REVERSAL journal
+      responses:
+        "201": {description: Reversal journal posted}
+        "409": {description: Already reversed}
 components:
   securitySchemes:
     BearerAuth:

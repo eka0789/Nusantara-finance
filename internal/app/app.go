@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/nusantara-finance/nusantara-finance/internal/customer"
+	"github.com/nusantara-finance/nusantara-finance/internal/financial"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
@@ -22,13 +23,14 @@ import (
 
 // App owns the process's infrastructure clients and HTTP handler.
 type App struct {
-	cfg      config.Config
-	log      zerolog.Logger
-	db       *database.DB
-	redis    *platformredis.Client
-	router   *gin.Engine
-	identity *identity.Service
-	customer *customer.Service
+	cfg       config.Config
+	log       zerolog.Logger
+	db        *database.DB
+	redis     *platformredis.Client
+	router    *gin.Engine
+	identity  *identity.Service
+	customer  *customer.Service
+	financial *financial.Service
 
 	closeOnce sync.Once
 	closeErr  error
@@ -86,6 +88,12 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize customer service: %w", err)
 	}
+	financialService, err := financial.NewService(db.Pool(), identityService)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize financial service: %w", err)
+	}
 
 	router, err := NewRouter(Dependencies{
 		Config:      cfg,
@@ -94,6 +102,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		RateLimiter: limiter,
 		Identity:    identityService,
 		Customer:    customerService,
+		Financial:   financialService,
 	})
 	if err != nil {
 		_ = redisClient.Close()
@@ -102,13 +111,14 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 	}
 
 	return &App{
-		cfg:      cfg,
-		log:      log,
-		db:       db,
-		redis:    redisClient,
-		router:   router,
-		identity: identityService,
-		customer: customerService,
+		cfg:       cfg,
+		log:       log,
+		db:        db,
+		redis:     redisClient,
+		router:    router,
+		identity:  identityService,
+		customer:  customerService,
+		financial: financialService,
 	}, nil
 }
 
@@ -133,6 +143,9 @@ func (a *App) Identity() *identity.Service { return a.identity }
 
 // Customer is exposed for integration tests and internal composition diagnostics.
 func (a *App) Customer() *customer.Service { return a.customer }
+
+// Financial is exposed for integration tests and internal composition diagnostics.
+func (a *App) Financial() *financial.Service { return a.financial }
 
 // Close releases Redis and PostgreSQL resources. It is safe to call more than
 // once; the first close error is returned on every call.

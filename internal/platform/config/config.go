@@ -27,6 +27,7 @@ type Config struct {
 	Database  DatabaseConfig
 	Redis     RedisConfig
 	RateLimit RateLimitConfig
+	Identity  IdentityConfig
 }
 
 // AppConfig contains process-level settings.
@@ -128,6 +129,22 @@ type RateLimitConfig struct {
 	KeyPrefix  string
 }
 
+// IdentityConfig controls local identity, token lifetimes, and optional OIDC.
+// Secrets must be supplied from a secret manager in production.
+type IdentityConfig struct {
+	JWTSecret        string
+	TokenPepper      string
+	MFAEncryptionKey string
+	Issuer           string
+	Audience         string
+	OIDCIssuer       string
+	AccessTTL        time.Duration
+	RefreshTTL       time.Duration
+	SessionTTL       time.Duration
+	LockoutAttempts  int
+	LockoutDuration  time.Duration
+}
+
 // Load reads configuration from environment variables and validates it.
 func Load() (Config, error) {
 	return load(os.LookupEnv)
@@ -194,6 +211,19 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 			Window:     duration(lookup, "RATE_LIMIT_WINDOW", time.Minute, &errs),
 			FailClosed: boolean(lookup, "RATE_LIMIT_FAIL_CLOSED", true, &errs),
 			KeyPrefix:  get("RATE_LIMIT_KEY_PREFIX", "nf:ratelimit:"),
+		},
+		Identity: IdentityConfig{
+			JWTSecret:        get("IDENTITY_JWT_SECRET", "development-only-change-this-jwt-secret-32-bytes"),
+			TokenPepper:      get("IDENTITY_TOKEN_PEPPER", "development-only-change-this-token-pepper"),
+			MFAEncryptionKey: get("IDENTITY_MFA_ENCRYPTION_KEY", "development-only-change-this-mfa-key"),
+			Issuer:           get("IDENTITY_ISSUER", "nusantara-finance-api"),
+			Audience:         get("IDENTITY_AUDIENCE", "nusantara-finance-clients"),
+			OIDCIssuer:       get("OIDC_ISSUER", ""),
+			AccessTTL:        duration(lookup, "IDENTITY_ACCESS_TTL", 15*time.Minute, &errs),
+			RefreshTTL:       duration(lookup, "IDENTITY_REFRESH_TTL", 30*24*time.Hour, &errs),
+			SessionTTL:       duration(lookup, "IDENTITY_SESSION_TTL", 30*24*time.Hour, &errs),
+			LockoutAttempts:  integer(lookup, "IDENTITY_LOCKOUT_ATTEMPTS", 5, &errs),
+			LockoutDuration:  duration(lookup, "IDENTITY_LOCKOUT_DURATION", 15*time.Minute, &errs),
 		},
 	}
 
@@ -331,6 +361,42 @@ func validate(cfg *Config, errs *[]error) {
 	}
 	if cfg.RateLimit.KeyPrefix == "" {
 		*errs = append(*errs, fmt.Errorf("RATE_LIMIT_KEY_PREFIX must not be empty"))
+	}
+	if len(cfg.Identity.JWTSecret) < 32 {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_JWT_SECRET must contain at least 32 bytes"))
+	}
+	if len(cfg.Identity.TokenPepper) < 16 {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_TOKEN_PEPPER must contain at least 16 bytes"))
+	}
+	if len(cfg.Identity.MFAEncryptionKey) < 16 {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_MFA_ENCRYPTION_KEY must contain at least 16 bytes"))
+	}
+	if cfg.Identity.Issuer == "" || cfg.Identity.Audience == "" {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_ISSUER and IDENTITY_AUDIENCE must not be empty"))
+	}
+	if cfg.Identity.OIDCIssuer != "" {
+		u, err := url.Parse(cfg.Identity.OIDCIssuer)
+		if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"))) {
+			*errs = append(*errs, fmt.Errorf("OIDC_ISSUER must be an HTTPS issuer URL (HTTP is allowed only for localhost)"))
+		}
+	}
+	if cfg.Identity.AccessTTL < time.Minute || cfg.Identity.AccessTTL > time.Hour {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_ACCESS_TTL must be between 1m and 1h"))
+	}
+	if cfg.Identity.RefreshTTL < time.Hour || cfg.Identity.RefreshTTL > 90*24*time.Hour {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_REFRESH_TTL must be between 1h and 2160h"))
+	}
+	if cfg.Identity.SessionTTL < cfg.Identity.RefreshTTL {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_SESSION_TTL must be at least IDENTITY_REFRESH_TTL"))
+	}
+	if cfg.Identity.LockoutAttempts < 3 || cfg.Identity.LockoutAttempts > 20 {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_LOCKOUT_ATTEMPTS must be between 3 and 20"))
+	}
+	if cfg.Identity.LockoutDuration < time.Minute || cfg.Identity.LockoutDuration > 24*time.Hour {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_LOCKOUT_DURATION must be between 1m and 24h"))
+	}
+	if cfg.App.IsProduction() && (strings.HasPrefix(cfg.Identity.JWTSecret, "development-only-") || strings.HasPrefix(cfg.Identity.TokenPepper, "development-only-") || strings.HasPrefix(cfg.Identity.MFAEncryptionKey, "development-only-")) {
+		*errs = append(*errs, fmt.Errorf("IDENTITY_JWT_SECRET, IDENTITY_TOKEN_PEPPER, and IDENTITY_MFA_ENCRYPTION_KEY must be set to production secrets"))
 	}
 }
 

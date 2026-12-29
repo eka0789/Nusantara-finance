@@ -7,6 +7,7 @@ ADRs record decisions that constrain future work. They are short, dated, and imm
 | [0001](0001-modular-monolith-manual-di-embedded-migrations.md) | Modular monolith, manual dependency injection, embedded migrations | Accepted |
 | [0002](0002-redis-fixed-window-rate-limit.md) | Redis fixed-window rate limiting, hashed subjects, fail-closed default | Accepted |
 | [0003](0003-api-envelope-and-middleware-order.md) | Standard response envelope, safe errors, fixed middleware order | Accepted |
+| [0004](0004-phase-two-identity-and-access.md) | IAM tokens, OIDC, MFA, RBAC, maker-checker, and audit | Accepted |
 
 ## Template
 

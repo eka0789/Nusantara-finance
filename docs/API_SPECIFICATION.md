@@ -1,6 +1,6 @@
-# API Specification (Phase 1)
+# API Specification (Phases 1–2)
 
-Machine-readable contract: [openapi.yaml](openapi.yaml) (OpenAPI 3.1).
+Machine-readable foundation contract: [openapi.yaml](openapi.yaml) (OpenAPI 3.1). Identity flow details and request examples are in [IDENTITY_API.md](IDENTITY_API.md).
 
 ## 1. Conventions
 
@@ -13,7 +13,7 @@ Machine-readable contract: [openapi.yaml](openapi.yaml) (OpenAPI 3.1).
 | Responses | Success: `{ "data": ..., "meta": ... }`; failure: `{ "error": ..., "meta": ... }` |
 | Time | UTC RFC 3339 timestamps in `meta.timestamp` |
 | Request size | Configurable, default 1 MiB (`HTTP_MAX_BODY_BYTES`) |
-| Authentication | Not implemented in Phase 1. No Phase 1 route requires or accepts a token |
+| Authentication | Phase 1 service metadata remains public; identity routes use short-lived bearer access tokens and server-side session validation |
 | Caching | `Cache-Control: no-store` on all Phase 1 responses |
 | Error safety | Internal database, Redis, panic, and validation-decoder text is never returned. `error.message` is safe for display; clients branch on `error.code` |
 
@@ -155,7 +155,11 @@ Returns build metadata for the service. Subject to rate limiting.
 - Disallowed origin: `403 ORIGIN_NOT_ALLOWED`, no `Access-Control-Allow-Origin` header.
 - Credentials mode is not enabled in Phase 1; browser auth will use bearer tokens rather than cross-site cookies unless a later threat model justifies otherwise.
 
-## 7. Future endpoint conventions (not implemented yet)
+## 7. Identity and authorization
+
+Phase 2 endpoints are documented in [IDENTITY_API.md](IDENTITY_API.md). Authenticated subject, tenant, roles, and permissions are derived from verified access-token claims and PostgreSQL state. Client-supplied user IDs are accepted only as target resource identifiers on privileged operations and checked against the authenticated permission and tenant scope.
+
+## 8. Future endpoint conventions
 
 Phase 2+ endpoints will extend this contract under `/api/v1`:
 

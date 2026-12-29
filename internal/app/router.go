@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
 
+	"github.com/nusantara-finance/nusantara-finance/internal/identity"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/buildinfo"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/health"
@@ -22,6 +23,7 @@ type Dependencies struct {
 	Logger      zerolog.Logger
 	Health      *health.Checker
 	RateLimiter ratelimit.Limiter
+	Identity    *identity.Service
 }
 
 // NewRouter builds the Gin engine and registers every Phase 1 route.
@@ -72,6 +74,9 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 		)
 	} else {
 		router.GET("/api/v1", info)
+	}
+	if deps.Identity != nil {
+		identity.RegisterRoutes(router.Group("/api/v1"), deps.Identity, deps.Config.HTTP.MaxBodyBytes, deps.RateLimiter, deps.Config.RateLimit)
 	}
 
 	return router, nil

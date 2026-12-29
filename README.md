@@ -4,7 +4,7 @@ Production-oriented backend foundation for **Nusantara Finance**, a planned nati
 
 > **Business boundary:** Nusantara Finance is a financial technology platform, **not a licensed bank or payment institution**. Real-money services stay disabled until the required legal, regulatory, operational, and partner approvals exist. This repository currently contains no real-money functionality.
 
-## Phase 1 status
+## Phase 1 and Phase 2 status
 
 Phase 1, the **Backend Foundation**, is implemented and verified. It is a runnable Go service, not a mock or a scaffold-only repository.
 
@@ -25,6 +25,8 @@ Phase 1, the **Backend Foundation**, is implemented and verified. It is a runnab
 
 **Not in Phase 1:** authentication, users, customer/KYC flows, accounts, ledger, payments, Kafka, OpenTelemetry, Next.js, Flutter, or Kubernetes/Helm manifests. See [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
+Phase 2 now includes the IAM foundation: Argon2id local passwords, optional verified OIDC ID-token login with one-use nonce, HS256 access tokens, rotating opaque refresh tokens with reuse revocation, server-checked sessions, TOTP MFA, device/session revocation, tenant-scoped RBAC, maker-checker role/permission changes, and append-only security audit events. See [IDENTITY_API.md](docs/IDENTITY_API.md). Password reset token generation is implemented, but email/SMS delivery is not configured, so recovery instructions are not yet operational. Email verification, recovery codes, and full OAuth authorization-code flow remain follow-up items.
+
 ## Architecture at a glance
 
 ```mermaid
@@ -33,7 +35,9 @@ flowchart LR
     Edge --> API["Go API<br/>Gin + platform middleware"]
     API --> PG[(PostgreSQL 16)]
     API --> RD[(Redis 7)]
-    API -. "Phase 2+ outbox" .-> KF[Kafka]
+    API --> IAM[Identity and access]
+    IAM --> PG
+    API -. "Later outbox" .-> KF[Kafka]
     API -. "Phase 2+ telemetry" .-> OT[OpenTelemetry]
 ```
 
@@ -78,7 +82,7 @@ docker compose down
 
 `docker compose down -v` deletes local database and Redis volumes. Use it only when you intend to reset local state.
 
-## Phase 1 API
+## API
 
 | Method | Path | Purpose | Rate limited |
 |---|---|---|---|

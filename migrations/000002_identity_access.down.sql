@@ -1,0 +1,18 @@
+DROP TABLE IF EXISTS administration.approvals;
+DROP TRIGGER IF EXISTS audit_events_no_update ON audit.events;
+DROP FUNCTION IF EXISTS audit.reject_mutation();
+DROP TABLE IF EXISTS audit.events;
+DROP TABLE IF EXISTS identity.oidc_identities;
+DROP TABLE IF EXISTS identity.oidc_challenges;
+DROP TABLE IF EXISTS identity.password_resets;
+DROP TABLE IF EXISTS identity.mfa_challenges;
+DROP TABLE IF EXISTS identity.mfa_secrets;
+DROP TABLE IF EXISTS identity.refresh_tokens;
+DROP TABLE IF EXISTS identity.sessions;
+DROP TABLE IF EXISTS identity.devices;
+DROP TABLE IF EXISTS identity.user_roles;
+DROP TABLE IF EXISTS identity.role_permissions;
+DROP TABLE IF EXISTS identity.permissions;
+DROP TABLE IF EXISTS identity.roles;
+DROP TABLE IF EXISTS identity.users;
+DROP TABLE IF EXISTS identity.tenants;

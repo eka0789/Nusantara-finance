@@ -59,21 +59,21 @@ Executed on 2026-12-29. Only checks actually run are listed as passed.
 - **Local Compose Redis password appears in the container command line:** acceptable for a loopback-only development stack and documented in `docs/DEPLOYMENT.md`; production must use managed secret injection, not Compose command arguments.
 - **Phase 2 has not started:** `docs/RBAC.md`, `docs/ERD.md` Phase 2 section, and the P2 tasks below are design intent only.
 
-## Phase 2: Identity, Customer, KYC (prepared, not started)
+## Phase 2: Identity, Customer, KYC (IAM foundation implemented; broader phase remains in progress)
 
-- [ ] P2-01 ADR: OIDC provider versus local identity implementation
-- [ ] P2-02 Identity schema migration: users, roles, permissions, user_roles, role_permissions, sessions, devices
-- [ ] P2-03 Password hashing (Argon2id if local credentials), login throttling, lockout, reset
-- [ ] P2-04 Access/refresh tokens, refresh rotation/reuse detection, revocation
-- [ ] P2-05 MFA enrollment and verification
-- [ ] P2-06 Session and device management
-- [ ] P2-07 RBAC policy engine, default deny, granular permissions, role/permission seeds
-- [ ] P2-08 Maker-checker primitives and audit log writer
+- [x] P2-01 ADR: OIDC provider versus local identity implementation ([ADR 0004](docs/ADR/0004-phase-two-identity-and-access.md))
+- [x] P2-02 Identity schema migration: users, roles, permissions, user_roles, role_permissions, sessions, devices, reset/MFA/OIDC state, approvals, audit
+- [ ] P2-03 Argon2id, login throttling, lockout, and reset token path (email/SMS delivery adapter still required)
+- [x] P2-04 Access/refresh tokens, rotation/reuse detection, and revocation
+- [x] P2-05 TOTP MFA enrollment, confirmation, and replay rejection
+- [x] P2-06 Session and device management
+- [x] P2-07 RBAC policy engine, default deny, tenant-scoped checks, role/permission seeds
+- [x] P2-08 Maker-checker role/permission primitives and append-only audit writer
 - [ ] P2-09 Customer profile/address with PII protection
 - [ ] P2-10 KYC submission, documents, status workflow, review queue, sandbox provider adapter
 - [ ] P2-11 Consent management
 - [ ] P2-12 Auth/Customer/KYC API endpoints and OpenAPI updates
-- [ ] P2-13 Unit, integration, IDOR/RBAC/security, and E2E tests
+- [ ] P2-13 Unit, PostgreSQL/Redis integration, IDOR/RBAC/security, and E2E tests (IAM integration/security slice added; broader E2E remains)
 - [ ] P2-14 Phase 2 engineering report
 
 ## Phase 3: Financial Core (planned)

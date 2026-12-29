@@ -3,9 +3,9 @@ info:
   title: Nusantara Finance API
   version: 0.1.0
   description: |
-    Phase 1 backend foundation contract. Contains only liveness, readiness, and
-    service metadata. Authentication and business endpoints are added in later
-    phases. Nusantara Finance is not a licensed bank or payment institution.
+    Phase 1/2 backend foundation and identity access management contract.
+    Identity API details: IDENTITY_API.md. Nusantara Finance is not a licensed
+    bank or payment institution.
 servers:
   - url: http://localhost:18080
     description: Local Docker Compose host port (loopback only)
@@ -15,6 +15,229 @@ tags:
   - name: Health
   - name: Service
 paths:
+  /api/v1/identity/register:
+    post:
+      tags: [Identity]
+      operationId: registerIdentity
+      summary: Register a local customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, minLength: 12, maxLength: 1024, writeOnly: true}
+      responses:
+        "201": {description: Customer account created with only CUSTOMER role}
+        "400": {description: Invalid request}
+        "409": {description: Email already registered}
+  /api/v1/identity/login:
+    post:
+      tags: [Identity]
+      operationId: loginIdentity
+      summary: Authenticate and create a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, writeOnly: true}
+                mfaCode: {type: string, pattern: '^[0-9]{6}$'}
+                deviceLabel: {type: string, maxLength: 120}
+                deviceFingerprint: {type: string, maxLength: 512}
+      responses:
+        "200": {description: Access and refresh token pair}
+        "401": {description: Invalid credentials or MFA code}
+        "423": {description: Account temporarily locked}
+        "429": {description: Login throttled}
+  /api/v1/identity/refresh:
+    post:
+      tags: [Identity]
+      operationId: rotateRefreshToken
+      summary: Rotate an opaque refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refreshToken]
+              properties:
+                refreshToken: {type: string, writeOnly: true}
+      responses:
+        "200": {description: New rotated token pair}
+        "401": {description: Invalid, expired, or reused token; session revoked}
+  /api/v1/identity/oidc/challenge:
+    post:
+      tags: [Identity]
+      operationId: createOIDCNonce
+      summary: Create a short-lived single-use OIDC nonce
+      responses:
+        "200": {description: OIDC nonce, valid for five minutes}
+  /api/v1/identity/oidc:
+    post:
+      tags: [Identity]
+      operationId: loginOIDC
+      summary: Verify an OIDC ID token and create a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idToken, nonce]
+              properties:
+                idToken: {type: string, writeOnly: true}
+                nonce: {type: string, writeOnly: true}
+                deviceLabel: {type: string, maxLength: 120}
+                deviceFingerprint: {type: string, maxLength: 512}
+      responses:
+        "200": {description: Access and refresh token pair}
+        "401": {description: Provider token or one-use nonce invalid}
+  /api/v1/identity/password-reset/request:
+    post:
+      tags: [Identity]
+      operationId: requestPasswordReset
+      summary: Request password recovery instructions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties: {email: {type: string, format: email}}
+      responses:
+        "202": {description: Generic response to prevent account enumeration}
+  /api/v1/identity/password-reset/complete:
+    post:
+      tags: [Identity]
+      operationId: completePasswordReset
+      summary: Consume a one-use recovery token and revoke sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, newPassword]
+              properties:
+                token: {type: string, writeOnly: true}
+                newPassword: {type: string, minLength: 12, maxLength: 1024, writeOnly: true}
+      responses:
+        "200": {description: Password changed and sessions revoked}
+        "401": {description: Invalid or expired recovery token}
+  /api/v1/identity/me:
+    get:
+      tags: [Identity]
+      operationId: getCurrentIdentity
+      summary: Read only the authenticated user's profile
+      security: [{BearerAuth: []}]
+      responses:
+        "200": {description: Authenticated user profile}
+        "401": {description: Missing, invalid, expired, or revoked access token}
+  /api/v1/identity/logout:
+    post:
+      tags: [Identity]
+      operationId: revokeCurrentSession
+      summary: Revoke the current session
+      security: [{BearerAuth: []}]
+      responses:
+        "200": {description: Session revoked}
+        "401": {description: Missing, invalid, expired, or revoked access token}
+  /api/v1/identity/sessions:
+    get:
+      tags: [Identity]
+      operationId: listIdentitySessions
+      summary: List sessions owned by the authenticated user
+      security: [{BearerAuth: []}]
+      responses:
+        "200": {description: User-owned session list}
+  /api/v1/identity/devices/{deviceID}:
+    delete:
+      tags: [Identity]
+      operationId: revokeIdentityDevice
+      summary: Revoke an owned device and its sessions
+      security: [{BearerAuth: []}]
+      parameters:
+        - in: path
+          name: deviceID
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200": {description: Device and associated sessions revoked}
+        "403": {description: Device does not belong to authenticated user}
+  /api/v1/identity/mfa/enroll:
+    post:
+      tags: [Identity]
+      operationId: enrollMFA
+      summary: Start authenticator-app MFA enrollment
+      security: [{BearerAuth: []}]
+      responses:
+        "200": {description: TOTP secret returned once; confirm before use}
+  /api/v1/identity/mfa/confirm:
+    post:
+      tags: [Identity]
+      operationId: confirmMFA
+      summary: Verify and activate TOTP MFA
+      security: [{BearerAuth: []}]
+      responses:
+        "200": {description: MFA enabled}
+        "401": {description: Invalid or replayed MFA code}
+  /api/v1/identity/roles/assign:
+    post:
+      tags: [Identity]
+      operationId: requestRoleAssignment
+      summary: Request a maker-checker role assignment
+      security: [{BearerAuth: []}]
+      responses:
+        "202": {description: Pending approval created}
+        "403": {description: Caller lacks role assignment permission or attempts self assignment}
+  /api/v1/identity/permissions:
+    get:
+      tags: [Identity]
+      operationId: listIdentityPermissions
+      summary: List permission catalog
+      security: [{BearerAuth: []}]
+      responses:
+        "200": {description: Permission catalog}
+        "403": {description: Caller lacks permission management access}
+  /api/v1/identity/permissions/grant:
+    post:
+      tags: [Identity]
+      operationId: requestPermissionGrant
+      summary: Request a maker-checker permission grant
+      security: [{BearerAuth: []}]
+      responses:
+        "202": {description: Pending approval created}
+        "403": {description: Caller lacks permission management access}
+  /api/v1/identity/approvals/{approvalID}/decision:
+    post:
+      tags: [Identity]
+      operationId: decideIdentityApproval
+      summary: Approve or reject an identity change as a distinct checker
+      security: [{BearerAuth: []}]
+      parameters:
+        - in: path
+          name: approvalID
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200": {description: Approval decision recorded}
+        "403": {description: Maker cannot approve own request or caller lacks permission}
   /health/live:
     get:
       tags: [Health]
@@ -105,6 +328,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   headers:
     XRequestID:
       description: Accepted caller correlation ID or a generated UUID v4.

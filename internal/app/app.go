@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
 
+	"github.com/nusantara-finance/nusantara-finance/internal/identity"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/health"
@@ -20,11 +21,12 @@ import (
 
 // App owns the process's infrastructure clients and HTTP handler.
 type App struct {
-	cfg    config.Config
-	log    zerolog.Logger
-	db     *database.DB
-	redis  *platformredis.Client
-	router *gin.Engine
+	cfg      config.Config
+	log      zerolog.Logger
+	db       *database.DB
+	redis    *platformredis.Client
+	router   *gin.Engine
+	identity *identity.Service
 
 	closeOnce sync.Once
 	closeErr  error
@@ -64,12 +66,19 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		health.Probe{Name: "redis", Check: redisClient.Ping},
 	)
 	limiter := ratelimit.NewRedisLimiter(redisClient.Client(), cfg.RateLimit)
+	identityService, err := identity.NewService(db.Pool(), cfg.Identity)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize identity service: %w", err)
+	}
 
 	router, err := NewRouter(Dependencies{
 		Config:      cfg,
 		Logger:      log,
 		Health:      checker,
 		RateLimiter: limiter,
+		Identity:    identityService,
 	})
 	if err != nil {
 		_ = redisClient.Close()
@@ -78,11 +87,12 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 	}
 
 	return &App{
-		cfg:    cfg,
-		log:    log,
-		db:     db,
-		redis:  redisClient,
-		router: router,
+		cfg:      cfg,
+		log:      log,
+		db:       db,
+		redis:    redisClient,
+		router:   router,
+		identity: identityService,
 	}, nil
 }
 
@@ -101,6 +111,9 @@ func (a *App) DB() *database.DB {
 func (a *App) Redis() *platformredis.Client {
 	return a.redis
 }
+
+// Identity is exposed for integration tests and internal composition diagnostics.
+func (a *App) Identity() *identity.Service { return a.identity }
 
 // Close releases Redis and PostgreSQL resources. It is safe to call more than
 // once; the first close error is returned on every call.

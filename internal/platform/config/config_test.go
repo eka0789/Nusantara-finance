@@ -1,0 +1,208 @@
+package config
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+func mapLookup(values map[string]string) func(string) (string, bool) {
+	return func(key string) (string, bool) {
+		v, ok := values[key]
+		return v, ok
+	}
+}
+
+func TestLoadDefaults(t *testing.T) {
+	cfg, err := load(mapLookup(nil))
+	if err != nil {
+		t.Fatalf("load defaults: %v", err)
+	}
+
+	if cfg.App.Name != "nusantara-finance-api" || cfg.App.Environment != EnvDevelopment {
+		t.Fatalf("unexpected app defaults: %+v", cfg.App)
+	}
+	if cfg.HTTP.Port != 8080 || cfg.HTTP.MaxBodyBytes != 1<<20 {
+		t.Fatalf("unexpected HTTP defaults: %+v", cfg.HTTP)
+	}
+	if cfg.HTTP.ReadHeaderTimeout != 5*time.Second || cfg.HTTP.ShutdownTimeout != 15*time.Second {
+		t.Fatalf("unexpected HTTP timeouts: %+v", cfg.HTTP)
+	}
+	if cfg.Health.CheckTimeout != 2*time.Second {
+		t.Fatalf("unexpected health timeout: %s", cfg.Health.CheckTimeout)
+	}
+	if cfg.Database.Port != 55432 || cfg.Database.AutoMigrate {
+		t.Fatalf("unexpected database defaults: %+v", cfg.Database)
+	}
+	if cfg.Redis.Addr != "localhost:56379" {
+		t.Fatalf("unexpected redis default: %q", cfg.Redis.Addr)
+	}
+	if !cfg.RateLimit.Enabled || cfg.RateLimit.Requests != 120 || cfg.RateLimit.Window != time.Minute || !cfg.RateLimit.FailClosed {
+		t.Fatalf("unexpected rate limit defaults: %+v", cfg.RateLimit)
+	}
+	if len(cfg.HTTP.CORSAllowedOrigins) != 0 || len(cfg.HTTP.TrustedProxies) != 0 {
+		t.Fatalf("expected no CORS origins or trusted proxies by default")
+	}
+}
+
+func TestLoadOverridesAndConnectionStringEscaping(t *testing.T) {
+	values := map[string]string{
+		"APP_ENV":                   "production",
+		"LOG_LEVEL":                 "warn",
+		"HTTP_HOST":                 "127.0.0.1",
+		"HTTP_PORT":                 "9090",
+		"HTTP_MAX_BODY_BYTES":       "2048",
+		"HTTP_TRUSTED_PROXIES":      "10.0.0.0/8, 192.168.1.10",
+		"HTTP_CORS_ALLOWED_ORIGINS": "https://app.example.com, https://admin.example.com:8443",
+		"STARTUP_TIMEOUT":           "9s",
+		"HEALTH_CHECK_TIMEOUT":      "750ms",
+		"DB_HOST":                   "db.internal",
+		"DB_PORT":                   "5432",
+		"DB_NAME":                   "finance",
+		"DB_USER":                   "api user",
+		"DB_PASSWORD":               "p@ss:/word?#",
+		"DB_SSLMODE":                "verify-full",
+		"DB_MAX_CONNS":              "30",
+		"DB_MIN_CONNS":              "3",
+		"DB_MAX_CONN_LIFETIME":      "1h",
+		"DB_MAX_CONN_IDLE_TIME":     "2m",
+		"DB_CONNECT_TIMEOUT":        "4s",
+		"REDIS_ADDR":                "redis.internal:6379",
+		"REDIS_USERNAME":            "app",
+		"REDIS_PASSWORD":            "redis-secret",
+		"REDIS_DB":                  "2",
+		"REDIS_TLS":                 "true",
+		"REDIS_CONNECT_TIMEOUT":     "1s",
+		"REDIS_READ_TIMEOUT":        "1500ms",
+		"REDIS_WRITE_TIMEOUT":       "2s",
+		"RATE_LIMIT_ENABLED":        "false",
+		"RATE_LIMIT_REQUESTS":       "9",
+		"RATE_LIMIT_WINDOW":         "30s",
+		"RATE_LIMIT_FAIL_CLOSED":    "false",
+		"RATE_LIMIT_KEY_PREFIX":     "custom:",
+	}
+
+	cfg, err := load(mapLookup(values))
+	if err != nil {
+		t.Fatalf("load overrides: %v", err)
+	}
+	if !cfg.App.IsProduction() || cfg.App.LogLevel != "warn" || cfg.App.StartupTimeout != 9*time.Second {
+		t.Fatalf("unexpected app config: %+v", cfg.App)
+	}
+	if cfg.HTTP.Address() != "127.0.0.1:9090" || cfg.HTTP.MaxBodyBytes != 2048 {
+		t.Fatalf("unexpected HTTP config: %+v", cfg.HTTP)
+	}
+	if len(cfg.HTTP.TrustedProxies) != 2 || cfg.HTTP.TrustedProxies[0] != "10.0.0.0/8" {
+		t.Fatalf("unexpected proxies: %#v", cfg.HTTP.TrustedProxies)
+	}
+	if len(cfg.HTTP.CORSAllowedOrigins) != 2 || cfg.HTTP.CORSAllowedOrigins[0] != "https://app.example.com" {
+		t.Fatalf("unexpected origins: %#v", cfg.HTTP.CORSAllowedOrigins)
+	}
+	if cfg.Database.MaxConns != 30 || cfg.Database.MinConns != 3 {
+		t.Fatalf("unexpected database pool: %+v", cfg.Database)
+	}
+
+	parsed, err := url.Parse(cfg.Database.ConnectionString())
+	if err != nil {
+		t.Fatalf("parse connection string: %v", err)
+	}
+	password, _ := parsed.User.Password()
+	if password != "p@ss:/word?#" {
+		t.Fatalf("password was not round-tripped: %q", password)
+	}
+	if parsed.User.Username() != "api user" || parsed.Query().Get("sslmode") != "verify-full" {
+		t.Fatalf("unexpected connection string fields: %s", parsed.Redacted())
+	}
+	if cfg.Redis.TLS != true || cfg.Redis.DB != 2 || cfg.Redis.ReadTimeout != 1500*time.Millisecond {
+		t.Fatalf("unexpected redis config: %+v", cfg.Redis)
+	}
+	if cfg.RateLimit.Enabled || cfg.RateLimit.Requests != 9 || cfg.RateLimit.FailClosed || cfg.RateLimit.Window != 30*time.Second {
+		t.Fatalf("unexpected rate limit config: %+v", cfg.RateLimit)
+	}
+}
+
+func TestLoadURLsTakePrecedence(t *testing.T) {
+	values := map[string]string{
+		"DATABASE_URL":       "postgresql://user:secret@db.example.com:5432/finance?sslmode=require",
+		"REDIS_URL":          "rediss://user:secret@redis.example.com:6380/1",
+		"APP_ENV":            "production",
+		"DB_SSLMODE":         "disable",
+		"REDIS_ADDR":         "not-a-host-port",
+		"RATE_LIMIT_ENABLED": "false",
+	}
+	cfg, err := load(mapLookup(values))
+	if err != nil {
+		t.Fatalf("load URL config: %v", err)
+	}
+	if cfg.Database.ConnectionString() != values["DATABASE_URL"] {
+		t.Fatalf("DATABASE_URL did not take precedence")
+	}
+	if cfg.Redis.URL != values["REDIS_URL"] {
+		t.Fatalf("REDIS_URL did not take precedence")
+	}
+}
+
+func TestLoadRejectsInvalidConfiguration(t *testing.T) {
+	tests := []struct {
+		name  string
+		value map[string]string
+		want  string
+	}{
+		{"bad environment", map[string]string{"APP_ENV": "qa"}, "APP_ENV"},
+		{"bad log level", map[string]string{"LOG_LEVEL": "trace"}, "LOG_LEVEL"},
+		{"bad port", map[string]string{"HTTP_PORT": "70000"}, "HTTP_PORT"},
+		{"non-numeric port", map[string]string{"HTTP_PORT": "http"}, "HTTP_PORT"},
+		{"bad duration", map[string]string{"HTTP_READ_TIMEOUT": "soon"}, "HTTP_READ_TIMEOUT"},
+		{"zero duration", map[string]string{"HTTP_WRITE_TIMEOUT": "0s"}, "HTTP_WRITE_TIMEOUT"},
+		{"zero startup timeout", map[string]string{"STARTUP_TIMEOUT": "0s"}, "STARTUP_TIMEOUT"},
+		{"zero health timeout", map[string]string{"HEALTH_CHECK_TIMEOUT": "0s"}, "HEALTH_CHECK_TIMEOUT"},
+		{"zero body limit", map[string]string{"HTTP_MAX_BODY_BYTES": "0"}, "HTTP_MAX_BODY_BYTES"},
+		{"huge body limit", map[string]string{"HTTP_MAX_BODY_BYTES": "10485761"}, "HTTP_MAX_BODY_BYTES"},
+		{"bad proxy", map[string]string{"HTTP_TRUSTED_PROXIES": "localhost"}, "HTTP_TRUSTED_PROXIES"},
+		{"wildcard origin", map[string]string{"HTTP_CORS_ALLOWED_ORIGINS": "*"}, "wildcard"},
+		{"origin with path", map[string]string{"HTTP_CORS_ALLOWED_ORIGINS": "https://app.example.com/login"}, "path"},
+		{"origin with credentials", map[string]string{"HTTP_CORS_ALLOWED_ORIGINS": "https://user@app.example.com"}, "credentials"},
+		{"bad origin scheme", map[string]string{"HTTP_CORS_ALLOWED_ORIGINS": "ftp://app.example.com"}, "scheme"},
+		{"bad database URL scheme", map[string]string{"DATABASE_URL": "mysql://db/finance"}, "DATABASE_URL"},
+		{"bad redis URL scheme", map[string]string{"REDIS_URL": "http://redis:6379"}, "REDIS_URL"},
+		{"missing database port", map[string]string{"DB_PORT": "0"}, "DB_PORT"},
+		{"bad ssl mode", map[string]string{"DB_SSLMODE": "sometimes"}, "DB_SSLMODE"},
+		{"production plaintext database", map[string]string{"APP_ENV": "production"}, "DB_SSLMODE=disable"},
+		{"production auto migrate", map[string]string{"APP_ENV": "production", "DB_SSLMODE": "require", "DB_AUTO_MIGRATE": "true"}, "DB_AUTO_MIGRATE"},
+		{"zero max connections", map[string]string{"DB_MAX_CONNS": "0"}, "DB_MAX_CONNS"},
+		{"min greater than max", map[string]string{"DB_MAX_CONNS": "2", "DB_MIN_CONNS": "3"}, "DB_MIN_CONNS"},
+		{"negative min connections", map[string]string{"DB_MIN_CONNS": "-1"}, "DB_MIN_CONNS"},
+		{"negative connect timeout", map[string]string{"DB_CONNECT_TIMEOUT": "-1s"}, "DB_CONNECT_TIMEOUT"},
+		{"bad redis address", map[string]string{"REDIS_ADDR": "localhost"}, "REDIS_ADDR"},
+		{"negative redis db", map[string]string{"REDIS_DB": "-1"}, "REDIS_DB"},
+		{"bad redis bool", map[string]string{"REDIS_TLS": "sometimes"}, "REDIS_TLS"},
+		{"zero rate limit", map[string]string{"RATE_LIMIT_REQUESTS": "0"}, "RATE_LIMIT_REQUESTS"},
+		{"too short rate window", map[string]string{"RATE_LIMIT_WINDOW": "500ms"}, "RATE_LIMIT_WINDOW"},
+		{"bad rate bool", map[string]string{"RATE_LIMIT_ENABLED": "perhaps"}, "RATE_LIMIT_ENABLED"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := load(mapLookup(tc.value))
+			if err == nil {
+				t.Fatalf("expected an error")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error %q does not contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadFromProcessEnvironment(t *testing.T) {
+	t.Setenv("APP_NAME", "nusantara-finance-test")
+	t.Setenv("HTTP_PORT", "18081")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.App.Name != "nusantara-finance-test" || cfg.HTTP.Port != 18081 {
+		t.Fatalf("environment overrides not loaded: %+v %+v", cfg.App, cfg.HTTP)
+	}
+}

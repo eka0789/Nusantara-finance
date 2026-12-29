@@ -1,0 +1,421 @@
+// Package config loads and validates runtime configuration from the environment.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	EnvDevelopment = "development"
+	EnvTest        = "test"
+	EnvStaging     = "staging"
+	EnvProduction  = "production"
+)
+
+// Config is the complete, validated runtime configuration for the API.
+type Config struct {
+	App       AppConfig
+	HTTP      HTTPConfig
+	Health    HealthConfig
+	Database  DatabaseConfig
+	Redis     RedisConfig
+	RateLimit RateLimitConfig
+}
+
+// AppConfig contains process-level settings.
+type AppConfig struct {
+	Name           string
+	Environment    string
+	LogLevel       string
+	StartupTimeout time.Duration
+}
+
+// IsProduction reports whether the service runs in the production environment.
+func (a AppConfig) IsProduction() bool {
+	return a.Environment == EnvProduction
+}
+
+// HTTPConfig contains HTTP server, proxy, CORS, and body-size settings.
+type HTTPConfig struct {
+	Host               string
+	Port               int
+	ReadHeaderTimeout  time.Duration
+	ReadTimeout        time.Duration
+	WriteTimeout       time.Duration
+	IdleTimeout        time.Duration
+	ShutdownTimeout    time.Duration
+	MaxBodyBytes       int64
+	TrustedProxies     []string
+	CORSAllowedOrigins []string
+}
+
+// Address returns the host:port address used by the HTTP listener.
+func (h HTTPConfig) Address() string {
+	return net.JoinHostPort(h.Host, strconv.Itoa(h.Port))
+}
+
+// HealthConfig controls dependency probe timeouts.
+type HealthConfig struct {
+	CheckTimeout time.Duration
+}
+
+// DatabaseConfig contains PostgreSQL connection and pool settings.
+type DatabaseConfig struct {
+	URL             string
+	Host            string
+	Port            int
+	Name            string
+	User            string
+	Password        string
+	SSLMode         string
+	MaxConns        int
+	MinConns        int
+	MaxConnLifetime time.Duration
+	MaxConnIdleTime time.Duration
+	ConnectTimeout  time.Duration
+	AutoMigrate     bool
+}
+
+// ConnectionString returns a PostgreSQL URL with credentials safely escaped.
+func (d DatabaseConfig) ConnectionString() string {
+	if d.URL != "" {
+		return d.URL
+	}
+
+	u := &url.URL{
+		Scheme: "postgres",
+		Host:   net.JoinHostPort(d.Host, strconv.Itoa(d.Port)),
+		Path:   "/" + d.Name,
+	}
+	if d.Password == "" {
+		u.User = url.User(d.User)
+	} else {
+		u.User = url.UserPassword(d.User, d.Password)
+	}
+	q := u.Query()
+	q.Set("sslmode", d.SSLMode)
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// RedisConfig contains Redis connection settings. URL takes precedence over
+// the discrete fields when it is set.
+type RedisConfig struct {
+	URL            string
+	Addr           string
+	Username       string
+	Password       string
+	DB             int
+	TLS            bool
+	ConnectTimeout time.Duration
+	ReadTimeout    time.Duration
+	WriteTimeout   time.Duration
+}
+
+// RateLimitConfig controls the distributed API rate limiter.
+type RateLimitConfig struct {
+	Enabled    bool
+	Requests   int
+	Window     time.Duration
+	FailClosed bool
+	KeyPrefix  string
+}
+
+// Load reads configuration from environment variables and validates it.
+func Load() (Config, error) {
+	return load(os.LookupEnv)
+}
+
+func load(lookup func(string) (string, bool)) (Config, error) {
+	var errs []error
+	get := func(key, fallback string) string {
+		if v, ok := lookup(key); ok && strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+		return fallback
+	}
+
+	cfg := Config{
+		App: AppConfig{
+			Name:           get("APP_NAME", "nusantara-finance-api"),
+			Environment:    strings.ToLower(get("APP_ENV", EnvDevelopment)),
+			LogLevel:       strings.ToLower(get("LOG_LEVEL", "info")),
+			StartupTimeout: duration(lookup, "STARTUP_TIMEOUT", 15*time.Second, &errs),
+		},
+		HTTP: HTTPConfig{
+			Host:              get("HTTP_HOST", "0.0.0.0"),
+			Port:              integer(lookup, "HTTP_PORT", 8080, &errs),
+			ReadHeaderTimeout: duration(lookup, "HTTP_READ_HEADER_TIMEOUT", 5*time.Second, &errs),
+			ReadTimeout:       duration(lookup, "HTTP_READ_TIMEOUT", 15*time.Second, &errs),
+			WriteTimeout:      duration(lookup, "HTTP_WRITE_TIMEOUT", 15*time.Second, &errs),
+			IdleTimeout:       duration(lookup, "HTTP_IDLE_TIMEOUT", 60*time.Second, &errs),
+			ShutdownTimeout:   duration(lookup, "HTTP_SHUTDOWN_TIMEOUT", 15*time.Second, &errs),
+			MaxBodyBytes:      int64Value(lookup, "HTTP_MAX_BODY_BYTES", 1<<20, &errs),
+		},
+		Health: HealthConfig{
+			CheckTimeout: duration(lookup, "HEALTH_CHECK_TIMEOUT", 2*time.Second, &errs),
+		},
+		Database: DatabaseConfig{
+			URL:             get("DATABASE_URL", ""),
+			Host:            get("DB_HOST", "localhost"),
+			Port:            integer(lookup, "DB_PORT", 55432, &errs),
+			Name:            get("DB_NAME", "nusantara_finance"),
+			User:            get("DB_USER", "nusantara"),
+			Password:        get("DB_PASSWORD", ""),
+			SSLMode:         get("DB_SSLMODE", "disable"),
+			MaxConns:        integer(lookup, "DB_MAX_CONNS", 20, &errs),
+			MinConns:        integer(lookup, "DB_MIN_CONNS", 2, &errs),
+			MaxConnLifetime: duration(lookup, "DB_MAX_CONN_LIFETIME", 30*time.Minute, &errs),
+			MaxConnIdleTime: duration(lookup, "DB_MAX_CONN_IDLE_TIME", 5*time.Minute, &errs),
+			ConnectTimeout:  duration(lookup, "DB_CONNECT_TIMEOUT", 5*time.Second, &errs),
+			AutoMigrate:     boolean(lookup, "DB_AUTO_MIGRATE", false, &errs),
+		},
+		Redis: RedisConfig{
+			URL:            get("REDIS_URL", ""),
+			Addr:           get("REDIS_ADDR", "localhost:56379"),
+			Username:       get("REDIS_USERNAME", ""),
+			Password:       get("REDIS_PASSWORD", ""),
+			DB:             integer(lookup, "REDIS_DB", 0, &errs),
+			TLS:            boolean(lookup, "REDIS_TLS", false, &errs),
+			ConnectTimeout: duration(lookup, "REDIS_CONNECT_TIMEOUT", 3*time.Second, &errs),
+			ReadTimeout:    duration(lookup, "REDIS_READ_TIMEOUT", 2*time.Second, &errs),
+			WriteTimeout:   duration(lookup, "REDIS_WRITE_TIMEOUT", 2*time.Second, &errs),
+		},
+		RateLimit: RateLimitConfig{
+			Enabled:    boolean(lookup, "RATE_LIMIT_ENABLED", true, &errs),
+			Requests:   integer(lookup, "RATE_LIMIT_REQUESTS", 120, &errs),
+			Window:     duration(lookup, "RATE_LIMIT_WINDOW", time.Minute, &errs),
+			FailClosed: boolean(lookup, "RATE_LIMIT_FAIL_CLOSED", true, &errs),
+			KeyPrefix:  get("RATE_LIMIT_KEY_PREFIX", "nf:ratelimit:"),
+		},
+	}
+
+	cfg.HTTP.TrustedProxies = csv(get("HTTP_TRUSTED_PROXIES", ""))
+	cfg.HTTP.CORSAllowedOrigins = csv(get("HTTP_CORS_ALLOWED_ORIGINS", ""))
+
+	validate(&cfg, &errs)
+	if len(errs) > 0 {
+		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
+	}
+	return cfg, nil
+}
+
+func validate(cfg *Config, errs *[]error) {
+	switch cfg.App.Environment {
+	case EnvDevelopment, EnvTest, EnvStaging, EnvProduction:
+	default:
+		*errs = append(*errs, fmt.Errorf("APP_ENV must be one of development, test, staging, production"))
+	}
+	switch cfg.App.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		*errs = append(*errs, fmt.Errorf("LOG_LEVEL must be one of debug, info, warn, error"))
+	}
+	if cfg.App.StartupTimeout <= 0 {
+		*errs = append(*errs, fmt.Errorf("STARTUP_TIMEOUT must be greater than zero"))
+	}
+
+	if cfg.HTTP.Port < 1 || cfg.HTTP.Port > 65535 {
+		*errs = append(*errs, fmt.Errorf("HTTP_PORT must be between 1 and 65535"))
+	}
+	for name, d := range map[string]time.Duration{
+		"HTTP_READ_HEADER_TIMEOUT": cfg.HTTP.ReadHeaderTimeout,
+		"HTTP_READ_TIMEOUT":        cfg.HTTP.ReadTimeout,
+		"HTTP_WRITE_TIMEOUT":       cfg.HTTP.WriteTimeout,
+		"HTTP_IDLE_TIMEOUT":        cfg.HTTP.IdleTimeout,
+		"HTTP_SHUTDOWN_TIMEOUT":    cfg.HTTP.ShutdownTimeout,
+		"HEALTH_CHECK_TIMEOUT":     cfg.Health.CheckTimeout,
+	} {
+		if d <= 0 {
+			*errs = append(*errs, fmt.Errorf("%s must be greater than zero", name))
+		}
+	}
+	if cfg.HTTP.MaxBodyBytes < 1 || cfg.HTTP.MaxBodyBytes > 10<<20 {
+		*errs = append(*errs, fmt.Errorf("HTTP_MAX_BODY_BYTES must be between 1 and 10485760"))
+	}
+
+	for _, proxy := range cfg.HTTP.TrustedProxies {
+		if net.ParseIP(proxy) == nil {
+			if _, _, err := net.ParseCIDR(proxy); err != nil {
+				*errs = append(*errs, fmt.Errorf("HTTP_TRUSTED_PROXIES entry %q is not an IP address or CIDR", proxy))
+			}
+		}
+	}
+	for _, origin := range cfg.HTTP.CORSAllowedOrigins {
+		if err := validateOrigin(origin); err != nil {
+			*errs = append(*errs, fmt.Errorf("HTTP_CORS_ALLOWED_ORIGINS entry %q: %w", origin, err))
+		}
+	}
+
+	if cfg.Database.URL != "" {
+		u, err := url.Parse(cfg.Database.URL)
+		if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
+			*errs = append(*errs, fmt.Errorf("DATABASE_URL must be a valid postgres:// or postgresql:// URL"))
+		}
+	} else {
+		if cfg.Database.Host == "" {
+			*errs = append(*errs, fmt.Errorf("DB_HOST must not be empty"))
+		}
+		if cfg.Database.Port < 1 || cfg.Database.Port > 65535 {
+			*errs = append(*errs, fmt.Errorf("DB_PORT must be between 1 and 65535"))
+		}
+		if cfg.Database.Name == "" {
+			*errs = append(*errs, fmt.Errorf("DB_NAME must not be empty"))
+		}
+		if cfg.Database.User == "" {
+			*errs = append(*errs, fmt.Errorf("DB_USER must not be empty"))
+		}
+		switch cfg.Database.SSLMode {
+		case "disable", "allow", "prefer", "require", "verify-ca", "verify-full":
+		default:
+			*errs = append(*errs, fmt.Errorf("DB_SSLMODE is invalid"))
+		}
+		if cfg.App.IsProduction() && cfg.Database.SSLMode == "disable" {
+			*errs = append(*errs, fmt.Errorf("DB_SSLMODE=disable is not allowed in production"))
+		}
+	}
+	if cfg.Database.MaxConns < 1 {
+		*errs = append(*errs, fmt.Errorf("DB_MAX_CONNS must be at least 1"))
+	}
+	if cfg.Database.MinConns < 0 || cfg.Database.MinConns > cfg.Database.MaxConns {
+		*errs = append(*errs, fmt.Errorf("DB_MIN_CONNS must be between 0 and DB_MAX_CONNS"))
+	}
+	for name, d := range map[string]time.Duration{
+		"DB_MAX_CONN_LIFETIME":  cfg.Database.MaxConnLifetime,
+		"DB_MAX_CONN_IDLE_TIME": cfg.Database.MaxConnIdleTime,
+		"DB_CONNECT_TIMEOUT":    cfg.Database.ConnectTimeout,
+	} {
+		if d <= 0 {
+			*errs = append(*errs, fmt.Errorf("%s must be greater than zero", name))
+		}
+	}
+	if cfg.App.IsProduction() && cfg.Database.AutoMigrate {
+		*errs = append(*errs, fmt.Errorf("DB_AUTO_MIGRATE must be false in production; run the migration job instead"))
+	}
+
+	if cfg.Redis.URL != "" {
+		u, err := url.Parse(cfg.Redis.URL)
+		if err != nil || (u.Scheme != "redis" && u.Scheme != "rediss") || u.Host == "" {
+			*errs = append(*errs, fmt.Errorf("REDIS_URL must be a valid redis:// or rediss:// URL"))
+		}
+	} else {
+		if _, _, err := net.SplitHostPort(cfg.Redis.Addr); err != nil {
+			*errs = append(*errs, fmt.Errorf("REDIS_ADDR must be host:port"))
+		}
+		if cfg.Redis.DB < 0 {
+			*errs = append(*errs, fmt.Errorf("REDIS_DB must not be negative"))
+		}
+	}
+	for name, d := range map[string]time.Duration{
+		"REDIS_CONNECT_TIMEOUT": cfg.Redis.ConnectTimeout,
+		"REDIS_READ_TIMEOUT":    cfg.Redis.ReadTimeout,
+		"REDIS_WRITE_TIMEOUT":   cfg.Redis.WriteTimeout,
+	} {
+		if d <= 0 {
+			*errs = append(*errs, fmt.Errorf("%s must be greater than zero", name))
+		}
+	}
+
+	if cfg.RateLimit.Requests < 1 {
+		*errs = append(*errs, fmt.Errorf("RATE_LIMIT_REQUESTS must be at least 1"))
+	}
+	if cfg.RateLimit.Window < time.Second {
+		*errs = append(*errs, fmt.Errorf("RATE_LIMIT_WINDOW must be at least 1s"))
+	}
+	if cfg.RateLimit.KeyPrefix == "" {
+		*errs = append(*errs, fmt.Errorf("RATE_LIMIT_KEY_PREFIX must not be empty"))
+	}
+}
+
+func validateOrigin(raw string) error {
+	if strings.Contains(raw, "*") {
+		return fmt.Errorf("wildcards are not allowed")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid URL")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("scheme must be http or https")
+	}
+	if u.Host == "" || u.Hostname() == "" {
+		return fmt.Errorf("host is required")
+	}
+	if u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("origin must not include credentials, a path, query, or fragment")
+	}
+	return nil
+}
+
+func csv(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if v := strings.TrimSpace(part); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func duration(lookup func(string) (string, bool), key string, fallback time.Duration, errs *[]error) time.Duration {
+	raw, ok := lookup(key)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(strings.TrimSpace(raw))
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s must be a Go duration such as 5s or 1m", key))
+		return fallback
+	}
+	return d
+}
+
+func integer(lookup func(string) (string, bool), key string, fallback int, errs *[]error) int {
+	raw, ok := lookup(key)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s must be an integer", key))
+		return fallback
+	}
+	return v
+}
+
+func int64Value(lookup func(string) (string, bool), key string, fallback int64, errs *[]error) int64 {
+	raw, ok := lookup(key)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return fallback
+	}
+	v, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s must be an integer", key))
+		return fallback
+	}
+	return v
+}
+
+func boolean(lookup func(string) (string, bool), key string, fallback bool, errs *[]error) bool {
+	raw, ok := lookup(key)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return fallback
+	}
+	v, err := strconv.ParseBool(strings.TrimSpace(raw))
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s must be true or false", key))
+		return fallback
+	}
+	return v
+}

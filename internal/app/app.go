@@ -1,0 +1,124 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"sync"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog"
+
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/health"
+	platformmigrations "github.com/nusantara-finance/nusantara-finance/internal/platform/migrations"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/ratelimit"
+	platformredis "github.com/nusantara-finance/nusantara-finance/internal/platform/redis"
+)
+
+// App owns the process's infrastructure clients and HTTP handler.
+type App struct {
+	cfg    config.Config
+	log    zerolog.Logger
+	db     *database.DB
+	redis  *platformredis.Client
+	router *gin.Engine
+
+	closeOnce sync.Once
+	closeErr  error
+}
+
+// New builds the application in dependency order. If any step fails, already
+// opened resources are closed before the error is returned.
+func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, error) {
+	if cfg.Database.AutoMigrate {
+		state, err := platformmigrations.Up(cfg.Database.ConnectionString())
+		if err != nil {
+			return nil, fmt.Errorf("automatic migration: %w", err)
+		}
+		log.Info().
+			Uint("migration_version", state.Version).
+			Bool("dirty", state.Dirty).
+			Bool("changed", state.Changed).
+			Msg("automatic database migration complete")
+		if state.Dirty {
+			return nil, fmt.Errorf("automatic migration left the database in a dirty state at version %d", state.Version)
+		}
+	}
+
+	db, err := database.Open(ctx, cfg.Database, log)
+	if err != nil {
+		return nil, err
+	}
+
+	redisClient, err := platformredis.Open(ctx, cfg.Redis, log)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+
+	checker := health.NewChecker(cfg.Health.CheckTimeout,
+		health.Probe{Name: "postgres", Check: db.Ping},
+		health.Probe{Name: "redis", Check: redisClient.Ping},
+	)
+	limiter := ratelimit.NewRedisLimiter(redisClient.Client(), cfg.RateLimit)
+
+	router, err := NewRouter(Dependencies{
+		Config:      cfg,
+		Logger:      log,
+		Health:      checker,
+		RateLimiter: limiter,
+	})
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, err
+	}
+
+	return &App{
+		cfg:    cfg,
+		log:    log,
+		db:     db,
+		redis:  redisClient,
+		router: router,
+	}, nil
+}
+
+// Handler returns the HTTP handler. It is safe for use with httptest and
+// http.Server.
+func (a *App) Handler() http.Handler {
+	return a.router
+}
+
+// DB exposes the PostgreSQL wrapper for integration tests and future modules.
+func (a *App) DB() *database.DB {
+	return a.db
+}
+
+// Redis exposes the Redis wrapper for integration tests and future modules.
+func (a *App) Redis() *platformredis.Client {
+	return a.redis
+}
+
+// Close releases Redis and PostgreSQL resources. It is safe to call more than
+// once; the first close error is returned on every call.
+func (a *App) Close() error {
+	if a == nil {
+		return nil
+	}
+	a.closeOnce.Do(func() {
+		var errs []error
+		if a.redis != nil {
+			if err := a.redis.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("close redis: %w", err))
+			}
+		}
+		if a.db != nil {
+			a.db.Close()
+		}
+		a.closeErr = errors.Join(errs...)
+	})
+	return a.closeErr
+}

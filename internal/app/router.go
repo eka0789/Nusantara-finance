@@ -1,0 +1,78 @@
+// Package app is the composition root that wires configuration, infrastructure,
+// middleware, and HTTP routes.
+package app
+
+import (
+	"fmt"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog"
+
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/buildinfo"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/health"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/httpx"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/middleware"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/ratelimit"
+)
+
+// Dependencies are the collaborators needed to construct the HTTP router.
+type Dependencies struct {
+	Config      config.Config
+	Logger      zerolog.Logger
+	Health      *health.Checker
+	RateLimiter ratelimit.Limiter
+}
+
+// NewRouter builds the Gin engine and registers every Phase 1 route.
+func NewRouter(deps Dependencies) (*gin.Engine, error) {
+	if deps.Health == nil {
+		return nil, fmt.Errorf("health checker is required")
+	}
+	if deps.Config.RateLimit.Enabled && deps.RateLimiter == nil {
+		return nil, fmt.Errorf("rate limiter is required when rate limiting is enabled")
+	}
+
+	if deps.Config.App.Environment == config.EnvTest {
+		gin.SetMode(gin.TestMode)
+	} else {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
+	router := gin.New()
+	router.HandleMethodNotAllowed = true
+	router.RedirectTrailingSlash = false
+	router.RedirectFixedPath = false
+	if err := router.SetTrustedProxies(deps.Config.HTTP.TrustedProxies); err != nil {
+		return nil, fmt.Errorf("configure trusted proxies: %w", err)
+	}
+
+	router.Use(
+		middleware.RequestID(),
+		middleware.RequestLogger(deps.Logger),
+		middleware.Recovery(),
+		middleware.SecurityHeaders(deps.Config.App.IsProduction()),
+		middleware.CORS(deps.Config.HTTP.CORSAllowedOrigins),
+	)
+
+	router.NoRoute(func(c *gin.Context) { httpx.WriteError(c, httpx.NotFound()) })
+	router.NoMethod(func(c *gin.Context) { httpx.WriteError(c, httpx.MethodNotAllowed()) })
+
+	probes := health.NewHandler(deps.Config.App.Name, buildinfo.Version, deps.Health)
+	router.GET("/health/live", probes.Live)
+	router.GET("/health/ready", probes.Ready)
+
+	info := func(c *gin.Context) {
+		httpx.Respond(c, 200, buildinfo.Current(deps.Config.App.Name))
+	}
+	if deps.Config.RateLimit.Enabled {
+		router.GET("/api/v1",
+			middleware.RateLimit(deps.RateLimiter, deps.Config.RateLimit),
+			info,
+		)
+	} else {
+		router.GET("/api/v1", info)
+	}
+
+	return router, nil
+}

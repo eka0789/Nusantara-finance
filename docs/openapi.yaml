@@ -1,0 +1,290 @@
+openapi: 3.1.0
+info:
+  title: Nusantara Finance API
+  version: 0.1.0
+  description: |
+    Phase 1 backend foundation contract. Contains only liveness, readiness, and
+    service metadata. Authentication and business endpoints are added in later
+    phases. Nusantara Finance is not a licensed bank or payment institution.
+servers:
+  - url: http://localhost:18080
+    description: Local Docker Compose host port (loopback only)
+  - url: http://127.0.0.1:8080
+    description: Direct API listener inside a container or local process
+tags:
+  - name: Health
+  - name: Service
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: getLiveness
+      summary: Process liveness
+      description: Returns 200 whenever the HTTP process can respond; does not touch PostgreSQL or Redis.
+      responses:
+        "200":
+          description: Process is alive
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivenessResponse"
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: getReadiness
+      summary: Dependency readiness
+      description: Checks PostgreSQL and Redis concurrently within the configured probe timeout.
+      responses:
+        "200":
+          description: All dependencies are up
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResponse"
+        "503":
+          description: At least one dependency is down
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessUnavailableResponse"
+  /api/v1:
+    get:
+      tags: [Service]
+      operationId: getServiceInfo
+      summary: Service build metadata
+      description: Returns build metadata. Subject to the distributed API rate limit.
+      responses:
+        "200":
+          description: Service metadata
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceInfoResponse"
+        "429":
+          description: Rate limit exceeded
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RateLimitedResponse"
+        "503":
+          description: Rate limiter unavailable and fail-closed is enabled
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  headers:
+    XRequestID:
+      description: Accepted caller correlation ID or a generated UUID v4.
+      schema:
+        type: string
+    RateLimitLimit:
+      description: Requests allowed in the current fixed window.
+      schema:
+        type: integer
+        minimum: 1
+    RateLimitRemaining:
+      description: Requests remaining in the current window.
+      schema:
+        type: integer
+        minimum: 0
+    RateLimitReset:
+      description: Unix timestamp in seconds when the current window expires.
+      schema:
+        type: integer
+    RetryAfter:
+      description: Whole seconds to wait before retrying.
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    Meta:
+      type: object
+      additionalProperties: false
+      required: [requestId, timestamp]
+      properties:
+        requestId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ErrorBody:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          examples: [RATE_LIMITED]
+        message:
+          type: string
+        details:
+          description: Optional safe structured details; shape depends on code.
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error, meta]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+        meta:
+          $ref: "#/components/schemas/Meta"
+    Liveness:
+      type: object
+      additionalProperties: false
+      required: [status, service, version]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+          examples: [nusantara-finance-api]
+        version:
+          type: string
+          examples: [dev]
+    LivenessResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: "#/components/schemas/Liveness"
+        meta:
+          $ref: "#/components/schemas/Meta"
+    DependencyChecks:
+      type: object
+      additionalProperties: false
+      required: [postgres, redis]
+      properties:
+        postgres:
+          type: string
+          enum: [up, down]
+        redis:
+          type: string
+          enum: [up, down]
+    Readiness:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          const: ready
+        checks:
+          $ref: "#/components/schemas/DependencyChecks"
+    ReadinessResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: "#/components/schemas/Readiness"
+        meta:
+          $ref: "#/components/schemas/Meta"
+    ReadinessUnavailableResponse:
+      type: object
+      additionalProperties: false
+      required: [error, meta]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+              const: SERVICE_UNAVAILABLE
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: false
+              required: [checks]
+              properties:
+                checks:
+                  $ref: "#/components/schemas/DependencyChecks"
+        meta:
+          $ref: "#/components/schemas/Meta"
+    RateLimitedResponse:
+      type: object
+      additionalProperties: false
+      required: [error, meta]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+              const: RATE_LIMITED
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: false
+              required: [retryAfterSeconds]
+              properties:
+                retryAfterSeconds:
+                  type: integer
+                  minimum: 1
+        meta:
+          $ref: "#/components/schemas/Meta"
+    ServiceInfo:
+      type: object
+      additionalProperties: false
+      required: [service, version, commit, buildTime, goVersion]
+      properties:
+        service:
+          type: string
+        version:
+          type: string
+        commit:
+          type: string
+        buildTime:
+          type: string
+        goVersion:
+          type: string
+          examples: [go1.27.5]
+    ServiceInfoResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          $ref: "#/components/schemas/ServiceInfo"
+        meta:
+          $ref: "#/components/schemas/Meta"

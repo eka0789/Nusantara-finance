@@ -1,0 +1,127 @@
+# Task Tracker
+
+Updated after each completed milestone. `[x]` means implemented, exercised, and verified; `[ ]` is not yet delivered.
+
+## Phase 1: Backend Foundation
+
+- [x] P1-01 Inspect shared workspaces; confirm no existing Nusantara Finance repository
+- [x] P1-02 Initialize Go module with Go 1.27.5 and maintained current dependencies
+- [x] P1-03 Implement typed environment configuration and validation
+- [x] P1-04 Implement Zerolog JSON logging
+- [x] P1-05 Implement PostgreSQL pgx pool with lifecycle and ping
+- [x] P1-06 Implement Redis client with lifecycle and ping
+- [x] P1-07 Implement embedded migrations, migration CLI, and initial schema migration
+- [x] P1-08 Implement response envelopes and centralized safe error handling
+- [x] P1-09 Implement JSON request binding, body limits, and validation
+- [x] P1-10 Implement request ID and access logging middleware
+- [x] P1-11 Implement panic recovery middleware
+- [x] P1-12 Implement security headers and exact-origin CORS middleware
+- [x] P1-13 Implement Redis fixed-window rate limiter and middleware
+- [x] P1-14 Implement concurrent liveness/readiness probes
+- [x] P1-15 Implement graceful HTTP shutdown
+- [x] P1-16 Implement composition root and router
+- [x] P1-17 Create Dockerfile, Docker Compose, migration job, and test database init script
+- [x] P1-18 Create Makefile, `.env.example`, `.gitignore`, `.dockerignore`
+- [x] P1-19 Create GitHub Actions CI workflow
+- [x] P1-20 Write Phase 1 and master-required documentation, ADRs, OpenAPI, roadmap
+- [x] P1-21 Run unit tests, vet, formatting, build
+- [x] P1-22 Run live PostgreSQL/Redis integration tests
+- [x] P1-23 Run race-enabled test suite (Linux toolchain; native Windows host lacks gcc)
+- [x] P1-24 Build image, start Compose stack, run migration job, verify healthy probes and non-root UID
+- [x] P1-25 Run vulnerability scan (`govulncheck`) if network/toolchain permits; record result
+- [x] P1-26 Final engineering report
+
+## Phase 1 verification log
+
+Executed on 2026-12-29. Only checks actually run are listed as passed.
+
+| Check | Command / environment | Result |
+|---|---|---|
+| Formatting | `gofmt -l .` | Passed: no files listed |
+| Vet | `go vet ./...` (Go 1.27.5, Windows host) | Passed: exit 0 |
+| Unit tests | `go test -count=1 ./...` (Go 1.27.5, Windows host, no `TEST_*` env) | Passed: `internal/app`, `config`, `health`, `httpx`, `logger`, `ratelimit`, `server` ok; live integration test skipped in this host-only run |
+| Race + integration | `go test -race -count=1 -v ./...` in `golang:1.27.5-bookworm` container on the `nusantara-finance_default` Compose network, with `TEST_DATABASE_URL` / `TEST_REDIS_URL` pointing at the Compose PostgreSQL 16 / Redis 7 services | Passed: 37 tests passed, 0 failed, 0 skipped, exit 0; includes `TestIntegrationMigrationsApplicationAndDependencies` (migration up, no-op up, version 1, 16 schemas, down to 0, up; real Redis rate limit; readiness degradation) |
+| Build | `go build ./...`; static `CGO_ENABLED=0` builds of `api` and `migrate` inside Docker image build | Passed: exit 0; image built as `nusantara-finance-api:local` |
+| Compose | `docker compose config --quiet`; `docker compose up -d --build --wait` | Passed: `api`, `postgres`, `redis` healthy; `migrate` exited 0 with version 1, dirty false; `api` UID/GID `10001:10001`, read-only root FS, `cap_drop=[ALL]` |
+| In-network smoke | `docker compose exec -T api wget ... http://127.0.0.1:8080/...` | `/health/live` 200; `/health/ready` 200 with `postgres: up`, `redis: up`; `/api/v1` 200 with rate-limit headers (`X-RateLimit-Limit: 120`, `X-RateLimit-Remaining: 119`) and security headers; unknown path 404 |
+| Graceful stop | `docker compose stop api` then restart | Stop exit 0; API container exit code 0; logs show `shutdown requested` -> `http server stopped gracefully` -> `nusantara finance api stopped`; restart reaches healthy and readiness 200 |
+| Host port check | `Invoke-WebRequest http://127.0.0.1:18080/health/live` from this Windows host | **Not reachable on this machine**: Docker provider lists the loopback binding but does not relay it to the host. Verified via in-container/in-network checks instead. This is a local environment limitation, not a server error. |
+| Vulnerability scan | `go install golang.org/x/vuln/cmd/govulncheck@latest` then `govulncheck ./...` in `golang:1.27.5-bookworm` | Passed: `No vulnerabilities found.` exit 0 |
+
+### Environment notes and current limitations
+
+- **No git repository/commit:** the project directory was created from scratch; nothing has been committed or pushed. CI workflow syntax was written to match GitHub Actions, but it has not run on GitHub from this machine.
+- **GNU Make not installed on this host:** Make targets were written and reviewed, and every underlying command was executed directly instead. `make` itself was not executed here.
+- **Native Windows race detector unavailable:** no C compiler (`gcc`/`clang`) is installed, so `go test -race` on the host fails with cgo required; the full race suite ran in the Linux Go container instead.
+- **Published loopback ports not relayed by this machine's Docker provider:** in-container verification used as fallback; on a standard Docker Desktop/Engine host the documented `127.0.0.1:{18080,55432,56379}` ports should be checked once.
+- **No authentication or business/financial features exist yet:** only `/health/live`, `/health/ready`, and `GET /api/v1` are served. No domain tables, ledger, payments, KYC, RBAC enforcement, Kafka, or OpenTelemetry.
+- **No Kubernetes/Helm manifests:** Compose is the working local environment; `docs/DEPLOYMENT.md` records the production contract that Phase 2+ manifests must satisfy.
+- **Local Compose Redis password appears in the container command line:** acceptable for a loopback-only development stack and documented in `docs/DEPLOYMENT.md`; production must use managed secret injection, not Compose command arguments.
+- **Phase 2 has not started:** `docs/RBAC.md`, `docs/ERD.md` Phase 2 section, and the P2 tasks below are design intent only.
+
+## Phase 2: Identity, Customer, KYC (prepared, not started)
+
+- [ ] P2-01 ADR: OIDC provider versus local identity implementation
+- [ ] P2-02 Identity schema migration: users, roles, permissions, user_roles, role_permissions, sessions, devices
+- [ ] P2-03 Password hashing (Argon2id if local credentials), login throttling, lockout, reset
+- [ ] P2-04 Access/refresh tokens, refresh rotation/reuse detection, revocation
+- [ ] P2-05 MFA enrollment and verification
+- [ ] P2-06 Session and device management
+- [ ] P2-07 RBAC policy engine, default deny, granular permissions, role/permission seeds
+- [ ] P2-08 Maker-checker primitives and audit log writer
+- [ ] P2-09 Customer profile/address with PII protection
+- [ ] P2-10 KYC submission, documents, status workflow, review queue, sandbox provider adapter
+- [ ] P2-11 Consent management
+- [ ] P2-12 Auth/Customer/KYC API endpoints and OpenAPI updates
+- [ ] P2-13 Unit, integration, IDOR/RBAC/security, and E2E tests
+- [ ] P2-14 Phase 2 engineering report
+
+## Phase 3: Financial Core (planned)
+
+- [ ] P3-01 Ledger schema, constraints, indexes, partition plan
+- [ ] P3-02 Money minor-unit and currency package
+- [ ] P3-03 Double-entry journal validation and posting transaction
+- [ ] P3-04 Idempotency records and posting workflow
+- [ ] P3-05 Row locks/atomic balance protection and projections
+- [ ] P3-06 Reversal-only corrections; immutability enforcement
+- [ ] P3-07 Internal transfers and transaction endpoints
+- [ ] P3-08 Transactional outbox, Kafka producer/relay, idempotent consumers, DLQ
+- [ ] P3-09 Financial invariant, concurrency, and failure-injection tests
+- [ ] P3-10 Reconciliation hooks and reporting prep
+- [ ] P3-11 Phase 3 report
+
+## Phase 4: Payments and Merchants (planned)
+
+- [ ] Payment abstraction/provider interface and sandbox adapters
+- [ ] QR create/scan sandbox, virtual accounts, bills
+- [ ] Payment state machine with UNKNOWN/PENDING, timeouts, retries, compensation
+- [ ] Webhook signature verification, replay prevention, callback reconciliation
+- [ ] Merchant onboarding, tenant isolation, collection, dashboard, transactions
+- [ ] Settlement and disbursement foundations
+- [ ] Sandbox end-to-end and provider contract tests
+
+## Phase 5: Operations, Risk, Compliance (planned)
+
+- [ ] Settlement batches/items and maker-checker execution
+- [ ] Reconciliation runs/items and exception handling
+- [ ] Risk/fraud rules, events, cases, explainable scoring
+- [ ] AML/screening cases and suspicious activity reporting workflow
+- [ ] Audit search/export, reporting, notifications, administration
+
+## Phase 6: Applications (planned)
+
+- [ ] Flutter mobile application
+- [ ] Next.js customer web portal
+- [ ] Next.js admin dashboard
+- [ ] Merchant portal
+- [ ] Frontend lint, type check, component/E2E tests
+
+## Phase 7: Production Readiness (planned, requires approval)
+
+- [ ] Kubernetes manifests and Helm charts
+- [ ] Vault/KMS and field-level encryption
+- [ ] OpenTelemetry, Prometheus, Grafana, Loki, alerts
+- [ ] Backup automation and restore drills
+- [ ] Load/stress/spike/soak tests
+- [ ] SAST/DAST/container scanning and penetration test
+- [ ] Legal, regulatory, partner, and operational approval gate

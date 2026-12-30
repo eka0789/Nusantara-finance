@@ -19,6 +19,7 @@ import (
 	platformmigrations "github.com/nusantara-finance/nusantara-finance/internal/platform/migrations"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/ratelimit"
 	platformredis "github.com/nusantara-finance/nusantara-finance/internal/platform/redis"
+	"github.com/nusantara-finance/nusantara-finance/internal/txengine"
 )
 
 // App owns the process's infrastructure clients and HTTP handler.
@@ -31,6 +32,7 @@ type App struct {
 	identity  *identity.Service
 	customer  *customer.Service
 	financial *financial.Service
+	txengine  *txengine.Engine
 
 	closeOnce sync.Once
 	closeErr  error
@@ -94,6 +96,12 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize financial service: %w", err)
 	}
+	txEngine, err := txengine.NewEngine(db.Pool(), identityService)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize transaction engine: %w", err)
+	}
 
 	router, err := NewRouter(Dependencies{
 		Config:      cfg,
@@ -103,6 +111,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		Identity:    identityService,
 		Customer:    customerService,
 		Financial:   financialService,
+		TxEngine:    txEngine,
 	})
 	if err != nil {
 		_ = redisClient.Close()
@@ -119,6 +128,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		identity:  identityService,
 		customer:  customerService,
 		financial: financialService,
+		txengine:  txEngine,
 	}, nil
 }
 
@@ -146,6 +156,9 @@ func (a *App) Customer() *customer.Service { return a.customer }
 
 // Financial is exposed for integration tests and internal composition diagnostics.
 func (a *App) Financial() *financial.Service { return a.financial }
+
+// TxEngine is exposed for integration tests and internal composition diagnostics.
+func (a *App) TxEngine() *txengine.Engine { return a.txengine }
 
 // Close releases Redis and PostgreSQL resources. It is safe to call more than
 // once; the first close error is returned on every call.

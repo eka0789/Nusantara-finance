@@ -86,7 +86,7 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrations up: %v", err)
 	}
-	if up.Version != 4 || up.Dirty || !up.Changed {
+	if up.Version != 5 || up.Dirty || !up.Changed {
 		t.Fatalf("unexpected first migration state: %+v", up)
 	}
 	t.Cleanup(func() { rollbackTestDatabase(t, databaseURL) })
@@ -95,11 +95,11 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second migrations up: %v", err)
 	}
-	if again.Version != 4 || again.Dirty || again.Changed {
+	if again.Version != 5 || again.Dirty || again.Changed {
 		t.Fatalf("second up should be a no-op: %+v", again)
 	}
 	version, err := platformmigrations.Version(databaseURL)
-	if err != nil || version.Version != 4 || version.Dirty || version.Changed {
+	if err != nil || version.Version != 5 || version.Dirty || version.Changed {
 		t.Fatalf("unexpected version state: %+v err=%v", version, err)
 	}
 
@@ -681,6 +681,75 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 		map[string]string{"Authorization": "Bearer " + tokAdmin, "Idempotency-Key": "http-rev-" + uuid.NewString()})
 	if revResp.StatusCode != http.StatusCreated {
 		t.Fatalf("reverse journal status=%d body=%s", revResp.StatusCode, revResp.Body)
+	}
+
+	// Phase 5: Transaction & Transfer Engine HTTP E2E (fee transfer, pending authorization,
+	// history, statement, reversal).
+	p5Trf := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/transactions/transfers",
+		map[string]any{
+			"transactionType":     "INSTANT_FEE_TRANSFER",
+			"sourceWalletId":      accA.Data.Wallets[0].ID,
+			"destinationWalletId": accB.Data.Wallets[0].ID,
+			"amount":              50000,
+			"description":         "Phase 5 instant fee transfer",
+		},
+		map[string]string{"Authorization": "Bearer " + tokA, "Idempotency-Key": "p5-trf-" + uuid.NewString()})
+	if p5Trf.StatusCode != http.StatusCreated {
+		t.Fatalf("phase 5 transfer status=%d body=%s", p5Trf.StatusCode, p5Trf.Body)
+	}
+	var p5Data struct {
+		Data struct {
+			ID        string `json:"id"`
+			Status    string `json:"status"`
+			FeeAmount int64  `json:"feeAmount"`
+			JournalID string `json:"journalId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(p5Trf.Body), &p5Data)
+	if p5Data.Data.Status != "COMPLETED" || p5Data.Data.FeeAmount != 2500 || p5Data.Data.JournalID == "" {
+		t.Fatalf("unexpected phase 5 transfer response: %+v", p5Data.Data)
+	}
+
+	// Pending transfer + admin authorization.
+	p5Pend := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/transactions/transfers",
+		map[string]any{
+			"sourceWalletId":       accA.Data.Wallets[0].ID,
+			"destinationWalletId":  accB.Data.Wallets[0].ID,
+			"amount":               20000,
+			"description":          "Pending approval transfer",
+			"requireAuthorization": true,
+		},
+		map[string]string{"Authorization": "Bearer " + tokA, "Idempotency-Key": "p5-pend-" + uuid.NewString()})
+	if p5Pend.StatusCode != http.StatusAccepted {
+		t.Fatalf("phase 5 pending transfer status=%d body=%s", p5Pend.StatusCode, p5Pend.Body)
+	}
+	var p5PendData struct {
+		Data struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(p5Pend.Body), &p5PendData)
+	if p5PendData.Data.Status != "PENDING" {
+		t.Fatalf("expected PENDING status, got %+v", p5PendData.Data)
+	}
+	p5Auth := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/transactions/"+p5PendData.Data.ID+"/authorize", nil,
+		map[string]string{"Authorization": "Bearer " + tokAdmin, "Idempotency-Key": "p5-auth-" + uuid.NewString()})
+	if p5Auth.StatusCode != http.StatusOK {
+		t.Fatalf("phase 5 authorize status=%d body=%s", p5Auth.StatusCode, p5Auth.Body)
+	}
+	// Transaction history & statement endpoints.
+	if r := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/transactions?walletId="+accA.Data.Wallets[0].ID, nil, map[string]string{"Authorization": "Bearer " + tokA}); r.StatusCode != http.StatusOK {
+		t.Fatalf("phase 5 history status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/transactions/statements?walletId="+accA.Data.Wallets[0].ID, nil, map[string]string{"Authorization": "Bearer " + tokA}); r.StatusCode != http.StatusOK {
+		t.Fatalf("phase 5 statement status=%d body=%s", r.StatusCode, r.Body)
+	}
+	// Reverse the fee-bearing transaction.
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/transactions/"+p5Data.Data.ID+"/reverse",
+		map[string]string{"reason": "Dispute reversal"},
+		map[string]string{"Authorization": "Bearer " + tokAdmin, "Idempotency-Key": "p5-rev-" + uuid.NewString()}); r.StatusCode != http.StatusOK {
+		t.Fatalf("phase 5 reverse status=%d body=%s", r.StatusCode, r.Body)
 	}
 
 	// Losing PostgreSQL must make readiness fail but liveness stay healthy.

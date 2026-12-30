@@ -17,6 +17,7 @@ tags:
   - name: Accounts
   - name: Wallets
   - name: Transfers
+  - name: Transactions
   - name: Ledger
 paths:
   /api/v1/identity/register:
@@ -508,6 +509,91 @@ paths:
       responses:
         "201": {description: Reversal journal posted}
         "409": {description: Already reversed}
+  /api/v1/transactions/transfers:
+    post:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: createEngineTransfer
+      summary: Execute an immediate or pending internal transfer with fee schedule and state machine
+      responses:
+        "201": {description: Transfer committed and COMPLETED}
+        "202": {description: Transfer parked in PENDING awaiting authorization}
+        "409": {description: Idempotency conflict or frozen/closed account}
+        "422": {description: Insufficient funds or limit exceeded}
+  /api/v1/transactions:
+    get:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: listTransactions
+      summary: List filtered transaction history
+      responses:
+        "200": {description: Transaction history list}
+  /api/v1/transactions/fee-schedules:
+    get:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: listFeeSchedules
+      summary: List active transfer fee schedules
+      responses:
+        "200": {description: Active fee schedules}
+  /api/v1/transactions/statements:
+    get:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: getTransactionStatement
+      summary: Get wallet-scoped transaction statement with fee breakdown
+      responses:
+        "200": {description: Transaction statement}
+  /api/v1/transactions/{txID}:
+    get:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: getTransaction
+      summary: Get transaction status and append-only state history
+      responses:
+        "200": {description: Transaction details}
+  /api/v1/transactions/{txID}/authorize:
+    post:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: authorizeTransaction
+      summary: Authorize and atomically execute a PENDING transaction (maker-checker enforced)
+      responses:
+        "200": {description: Transaction committed and COMPLETED}
+        "403": {description: Forbidden or maker-checker conflict}
+  /api/v1/transactions/{txID}/cancel:
+    post:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: cancelTransaction
+      summary: Cancel a CREATED, VALIDATING, or PENDING transaction
+      responses:
+        "200": {description: Transaction CANCELLED}
+  /api/v1/transactions/{txID}/reverse:
+    post:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: reverseTransaction
+      summary: Reverse a COMPLETED transaction including principal and fee legs
+      responses:
+        "200": {description: Transaction REVERSED}
+        "409": {description: Already reversed or invalid state}
+  /api/v1/transactions/{txID}/mark-unknown:
+    post:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: markTransactionUnknown
+      summary: Transition a PENDING or PROCESSING transaction to UNKNOWN for reconciliation
+      responses:
+        "200": {description: Transaction marked UNKNOWN}
+  /api/v1/transactions/{txID}/resolve-failed:
+    post:
+      tags: [Transactions]
+      security: [{BearerAuth: []}]
+      operationId: resolveTransactionFailed
+      summary: Resolve an UNKNOWN transaction to FAILED
+      responses:
+        "200": {description: Transaction resolved to FAILED}
 components:
   securitySchemes:
     BearerAuth:

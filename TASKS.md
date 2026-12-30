@@ -126,6 +126,17 @@ foundation, not production-ready.
 | Full `-race` suite + PostgreSQL 16 + Redis 7 | `go test -p 1 -race -count=1 ./...` | Passed: all packages `ok` (`internal/app` 17.92s, `internal/financial` 17.50s, `internal/money` 1.03s, `internal/identity` 2.25s, `internal/customer` 1.09s, all `internal/platform/*` ok), 0 failures, 0 races, 0 invariant violations |
 | Concurrency tests (6/6) | `TestConcurrency100SimultaneousDebits`, `TestConcurrencyMultipleTransfers`, `TestConcurrencyDuplicateIdempotencyKeys`, `TestConcurrencyBalanceUpdates`, `TestConcurrencySimultaneousJournalPosting`, `TestConcurrencyFailedTransactionRollback` | All 6 passed under `-race` with full PostgreSQL invariant verification after every test |
 
+## Phase 5: Transaction and Transfer Engine — Implemented & Verified
+
+- [x] P5-01 Migration `000005_transaction_engine.{up,down}.sql`: `transactions.fee_schedules`, `transactions.transactions`, append-only `transactions.transaction_state_history`, explicit 9-state transition trigger (`CREATED`, `VALIDATING`, `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `CANCELLED`, `REVERSED`, `UNKNOWN`), `CHECK (status <> 'COMPLETED' OR journal_id IS NOT NULL)`, and RBAC permissions
+- [x] P5-02 Internal transfer engine (`internal/txengine`) validating ownership, source/destination accounts & wallets, available balance, account limits, authorization, and integer currency-specific fees (`FIXED`, `BPS`, `HYBRID`)
+- [x] P5-03 Pending transaction workflow with maker-checker authorization (`authorized_by != initiated_by`), cancellation, and `UNKNOWN -> FAILED` reconciliation
+- [x] P5-04 Atomic reversal workflow inverting both principal and fee legs via `ledger.journal_reversals`
+- [x] P5-05 Transaction status tracking, filtered history, and ledger-derived transaction statements
+- [x] P5-06 Concurrency-safe transactional outbox publisher (`FOR UPDATE SKIP LOCKED` with retry backoff)
+- [x] P5-07 Unit, integration, HTTP E2E, and concurrency tests verified under `-race` against PostgreSQL 16 + Redis 7 (`internal/txengine` 5.66s, `internal/app` 18.23s, `internal/financial` 17.73s, all packages `ok`, 0 failures, 0 races)
+- [x] P5-08 Documentation (`docs/TRANSACTION_ENGINE.md`) and OpenAPI specification (`docs/openapi.yaml`)
+
 ## Phase 4: Payments and Merchants (planned)
 
 - [ ] Payment abstraction/provider interface and sandbox adapters

@@ -26,3 +26,8 @@ var/
 apps/mobile/build/
 apps/mobile/.flutter-plugins
 apps/mobile/.flutter-plugins-dependencies
+
+# Next.js / Node.js web apps
+**/node_modules/
+**/.next/
+**/out/

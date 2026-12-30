@@ -169,6 +169,13 @@ foundation, not production-ready.
 - [x] P9-03 API client with single-flight 401 token refresh (`POST /api/v1/identity/refresh`), Idempotency-Key generation, integer minor-unit `MoneyFormatter`, offline-safe UX banner, deep links, push notification service abstraction, and mandatory `FinancialConfirmationSheet` (never assuming success before backend confirmation; timeouts surface `UNKNOWN`)
 - [x] P9-04 Verified in `ghcr.io/cirruslabs/flutter:stable`: `flutter pub get`, `flutter analyze` (`No issues found!`), and `flutter test` (6/6 tests passed: money formatter, 401 token refresh, and 4 critical user journeys)
 
+## Phase 10: Web Application Ecosystem (Next.js + TypeScript + Tailwind CSS) — Implemented & Verified
+
+- [x] P10-01 **Customer Portal** (`apps/customer-portal`, port `3001`): Dashboard, Accounts, Wallet (ledger parity), Transfers (validation + confirmation dialog), Payments, Statements (search/filter/pagination), Profile, Security, HttpOnly session auth, and `middleware.ts`
+- [x] P10-02 **Enterprise Admin** (`apps/admin-portal`, port `3002`): Executive Dashboard, Customer Management, KYC Review, Account Monitoring, Transaction Monitoring, Merchant Management, Settlement, Reconciliation, Risk Cases, Compliance & AML, RBAC, Audit Logs, System Config, plus server-side RBAC route authorization (`middleware.ts` -> `/unauthorized`) and permission-filtered sidebar
+- [x] P10-03 **Merchant Portal** (`apps/merchant-portal`, port `3003`): Dashboard, Payment Collection (MDR preview), QR Management, Transactions, Settlements, Disbursement, API Credentials, Webhooks, Reports, HttpOnly session auth, and `middleware.ts`
+- [x] P10-04 All 3 Next.js `15.5.31` (patched) apps verified with clean `next build` & strict TypeScript typechecking (`0` errors), clearly labeled `DEMO FIXTURE DATA` banners, and documented in `docs/WEB_ECOSYSTEM.md`
+
 ## Phase 4: Payments and Merchants (planned)
 
 - [ ] Payment abstraction/provider interface and sandbox adapters

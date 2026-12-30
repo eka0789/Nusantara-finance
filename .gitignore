@@ -20,3 +20,9 @@ Thumbs.db
 tmp/
 # Private KYC documents: never commit identity documents.
 var/
+
+# Flutter build & tool artifacts
+**/.dart_tool/
+apps/mobile/build/
+apps/mobile/.flutter-plugins
+apps/mobile/.flutter-plugins-dependencies

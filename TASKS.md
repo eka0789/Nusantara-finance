@@ -162,6 +162,13 @@ foundation, not production-ready.
 - [x] P8-04 Alert management, fraud investigation cases, SHA-256-fingerprinted immutable evidence, AML screening review, and maker-checker SAR submission via configurable versioned `RegulatoryReportAdapter` (`SANDBOX_REG_SAR@1.0.0`)
 - [x] P8-05 Unit, AI non-bypass, maker-checker, and HTTP E2E tests verified under `-race` against PostgreSQL 16 + Redis 7 (`internal/riskcompliance` 2.29s, `internal/app` 44.15s, all packages `ok`), plus `docs/RISK_AND_COMPLIANCE.md` and `docs/openapi.yaml`
 
+## Phase 9: Nusantara Finance Mobile (Flutter) — Implemented & Verified
+
+- [x] P9-01 Feature-first Clean Architecture Flutter app under `apps/mobile/` using Riverpod, GoRouter, Dio, Secure Storage, Local Auth (biometrics), and Connectivity Plus
+- [x] P9-02 All 20 screens implemented with Navy (`#0B1F3A`), Gold (`#C9A227`), and White branding: Splash, Onboarding, Registration, Login, MFA, KYC, Home Dashboard, Account List, Account Details, Wallet, Transfer, Payment, QR Scanner, Transaction History, Transaction Details, Bill Payments, Notifications, Profile, Security, Help Center
+- [x] P9-03 API client with single-flight 401 token refresh (`POST /api/v1/identity/refresh`), Idempotency-Key generation, integer minor-unit `MoneyFormatter`, offline-safe UX banner, deep links, push notification service abstraction, and mandatory `FinancialConfirmationSheet` (never assuming success before backend confirmation; timeouts surface `UNKNOWN`)
+- [x] P9-04 Verified in `ghcr.io/cirruslabs/flutter:stable`: `flutter pub get`, `flutter analyze` (`No issues found!`), and `flutter test` (6/6 tests passed: money formatter, 401 token refresh, and 4 critical user journeys)
+
 ## Phase 4: Payments and Merchants (planned)
 
 - [ ] Payment abstraction/provider interface and sandbox adapters

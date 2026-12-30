@@ -22,8 +22,20 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _init() async {
-    final authed = await ref.read(authControllerProvider.notifier).bootstrapSession();
-    final onboarded = await ref.read(tokenStoreProvider).isOnboardingComplete();
+    final store = ref.read(tokenStoreProvider);
+    final bioEnabled = await store.isBiometricEnabled();
+    var authed = false;
+    if (bioEnabled) {
+      final bioOk = await ref.read(biometricServiceProvider).authenticate(
+            reason: 'Authenticate to unlock your Nusantara Finance session',
+          );
+      if (bioOk) {
+        authed = await ref.read(authControllerProvider.notifier).bootstrapSession();
+      }
+    } else {
+      authed = await ref.read(authControllerProvider.notifier).bootstrapSession();
+    }
+    final onboarded = await store.isOnboardingComplete();
     if (!mounted) return;
     if (authed) {
       context.go('/home');

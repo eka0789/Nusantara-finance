@@ -125,6 +125,9 @@ func (s *Service) GetLedgerAccount(ctx context.Context, p Principal, ledgerAccou
 	if err != nil {
 		return LedgerAccount{}, mapPGError(err)
 	}
+	if p.TenantID != "" && la.TenantID != "" && p.TenantID != la.TenantID {
+		return LedgerAccount{}, ErrForbidden
+	}
 	return la, nil
 }
 
@@ -226,14 +229,17 @@ func (s *Service) ReverseJournal(ctx context.Context, p Principal, originalJourn
 	}
 
 	// Row-lock the original journal header to serialize concurrent reversal attempts.
-	var origRef, origCurrency, origDesc string
+	var origRef, origCurrency, origDesc, origTenantID string
 	err = tx.QueryRow(ctx, `
-		SELECT reference, trim(currency), description
+		SELECT reference, trim(currency), description, coalesce(tenant_id::text,'')
 		FROM ledger.journal_transactions
 		WHERE id = $1::uuid
-		FOR UPDATE`, originalJournalID).Scan(&origRef, &origCurrency, &origDesc)
+		FOR UPDATE`, originalJournalID).Scan(&origRef, &origCurrency, &origDesc, &origTenantID)
 	if err != nil {
 		return JournalTransaction{}, mapPGError(err)
+	}
+	if p.TenantID != "" && origTenantID != "" && p.TenantID != origTenantID {
+		return JournalTransaction{}, ErrForbidden
 	}
 
 	var alreadyReversed bool

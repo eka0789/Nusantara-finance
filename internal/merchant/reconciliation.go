@@ -57,11 +57,15 @@ func (s *Service) ImportAndReconcileStatement(ctx context.Context, p Principal, 
 	}
 
 	for i, l := range req.Lines {
+		lineCurr := strings.ToUpper(strings.TrimSpace(l.Currency))
+		if lineCurr != "" && lineCurr != currency {
+			return StatementReconciliationReport{}, fmt.Errorf("%w: line %d currency %s != statement currency %s", ErrInvalidInput, i+1, lineCurr, currency)
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO reconciliation.provider_statement_lines
 			    (statement_id, line_number, provider_reference, amount, currency, provider_status, settled_at)
 			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)`,
-			stmtID, i+1, strings.TrimSpace(l.ProviderReference), l.Amount, strings.ToUpper(strings.TrimSpace(l.Currency)),
+			stmtID, i+1, strings.TrimSpace(l.ProviderReference), l.Amount, currency,
 			strings.ToUpper(strings.TrimSpace(l.ProviderStatus)), l.SettledAt.UTC()); err != nil {
 			return StatementReconciliationReport{}, mapPGError(err)
 		}
@@ -87,6 +91,7 @@ func (s *Service) ImportAndReconcileStatement(ctx context.Context, p Principal, 
 		       COALESCE((
 		           SELECT SUM(je.amount) FROM ledger.journal_entries je
 		           WHERE je.journal_id = mt.journal_id AND je.side = 'DEBIT'
+		             AND NOT EXISTS (SELECT 1 FROM ledger.journal_reversals jr WHERE jr.original_journal_id = mt.journal_id)
 		       ), 0) AS ledger_gross
 		FROM merchants.merchant_transactions mt
 		WHERE mt.provider_code = $1 AND mt.currency = $2
@@ -163,6 +168,20 @@ func (s *Service) ImportAndReconcileStatement(ctx context.Context, p Principal, 
 				expectedAmt: it.grossAmount,
 				actualAmt:   l.Amount,
 				details:     fmt.Sprintf("Provider amount %d != internal %d (ledger %d)", l.Amount, it.grossAmount, it.ledgerGrossSum),
+			})
+			continue
+		}
+
+		provStat := strings.ToUpper(strings.TrimSpace(l.ProviderStatus))
+		if provStat == "FAILED" || provStat == "REVERSED" || provStat == "CHARGEBACK" {
+			report.SettlementMismatchCount++
+			pendingExcs = append(pendingExcs, pendingExc{
+				providerRef: ref,
+				mtxID:       it.id,
+				excType:     "SETTLEMENT_MISMATCH",
+				expectedAmt: it.grossAmount,
+				actualAmt:   l.Amount,
+				details:     fmt.Sprintf("Provider reported terminal failure/dispute status %s for collected transaction", provStat),
 			})
 			continue
 		}

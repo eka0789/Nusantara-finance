@@ -12,9 +12,10 @@ type OutboxPublishResult struct {
 	Failed    int `json:"failed"`
 }
 
-// PublishPendingOutbox claims up to batchSize pending outbox events using
-// PostgreSQL `FOR UPDATE SKIP LOCKED` (safe across concurrent relay workers),
-// delivers each event to sink, and marks it PUBLISHED or schedules retry backoff.
+// PublishPendingOutbox claims up to batchSize pending outbox events in a short
+// PostgreSQL transaction (`FOR UPDATE SKIP LOCKED` + lease extension), commits
+// BEFORE invoking sink.Publish outside any DB transaction (preventing DB pool
+// exhaustion during broker outages), and then records PUBLISHED or retry backoff.
 func (e *Engine) PublishPendingOutbox(ctx context.Context, sink EventSink, batchSize, maxAttempts int) (OutboxPublishResult, error) {
 	if sink == nil {
 		return OutboxPublishResult{}, ErrInvalidInput
@@ -26,6 +27,7 @@ func (e *Engine) PublishPendingOutbox(ctx context.Context, sink EventSink, batch
 		maxAttempts = 5
 	}
 
+	// Phase A: Claim and lease rows in a short DB transaction, then commit before network I/O.
 	tx, err := e.db.Begin(ctx)
 	if err != nil {
 		return OutboxPublishResult{}, err
@@ -44,6 +46,7 @@ func (e *Engine) PublishPendingOutbox(ctx context.Context, sink EventSink, batch
 		return OutboxPublishResult{}, err
 	}
 	var events []OutboxEvent
+	var ids []int64
 	for rows.Next() {
 		var evt OutboxEvent
 		if err := rows.Scan(&evt.ID, &evt.EventID, &evt.AggregateType, &evt.AggregateID,
@@ -52,46 +55,80 @@ func (e *Engine) PublishPendingOutbox(ctx context.Context, sink EventSink, batch
 			return OutboxPublishResult{}, err
 		}
 		events = append(events, evt)
+		ids = append(ids, evt.ID)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return OutboxPublishResult{}, err
 	}
+	if len(events) == 0 {
+		return OutboxPublishResult{}, nil
+	}
 
+	// Lease claimed events for 60s so concurrent relay workers cannot double-claim while publishing.
+	if _, err := tx.Exec(ctx, `
+		UPDATE platform.outbox_events
+		SET available_at = now() + interval '60 seconds'
+		WHERE id = ANY($1::bigint[])`, ids); err != nil {
+		return OutboxPublishResult{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return OutboxPublishResult{}, err
+	}
+
+	// Phase B & C: Publish outside DB transaction, then persist delivery outcome.
 	res := OutboxPublishResult{Claimed: len(events)}
 	for _, evt := range events {
 		if err := sink.Publish(ctx, evt); err != nil {
 			nextAttempts := evt.Attempts + 1
 			if nextAttempts >= maxAttempts {
-				if _, uErr := tx.Exec(ctx, `
+				if _, uErr := e.db.Exec(ctx, `
 					UPDATE platform.outbox_events
 					SET status = 'FAILED', attempts = $2
 					WHERE id = $1`, evt.ID, nextAttempts); uErr != nil {
-					return OutboxPublishResult{}, uErr
+					return res, uErr
 				}
 			} else {
 				backoff := time.Duration(nextAttempts*nextAttempts) * time.Second
-				if _, uErr := tx.Exec(ctx, `
+				if _, uErr := e.db.Exec(ctx, `
 					UPDATE platform.outbox_events
 					SET attempts = $2, available_at = now() + $3::interval
 					WHERE id = $1`, evt.ID, nextAttempts, backoff.String()); uErr != nil {
-					return OutboxPublishResult{}, uErr
+					return res, uErr
 				}
 			}
 			res.Failed++
 			continue
 		}
-		if _, err := tx.Exec(ctx, `
+		if _, err := e.db.Exec(ctx, `
 			UPDATE platform.outbox_events
 			SET status = 'PUBLISHED', attempts = attempts + 1, published_at = now()
 			WHERE id = $1`, evt.ID); err != nil {
-			return OutboxPublishResult{}, err
+			return res, err
 		}
 		res.Published++
 	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return OutboxPublishResult{}, err
-	}
 	return res, nil
+}
+
+// StartOutboxRelay runs a background outbox publisher loop until ctx is canceled.
+func (e *Engine) StartOutboxRelay(ctx context.Context, sink EventSink, interval time.Duration, batchSize, maxAttempts int) {
+	if sink == nil {
+		return
+	}
+	if interval <= 0 {
+		interval = 2 * time.Second
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_, _ = e.PublishPendingOutbox(ctx, sink, batchSize, maxAttempts)
+			}
+		}
+	}()
 }

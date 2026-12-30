@@ -349,6 +349,8 @@ func validate(cfg *Config, errs *[]error) {
 		u, err := url.Parse(cfg.Redis.URL)
 		if err != nil || (u.Scheme != "redis" && u.Scheme != "rediss") || u.Host == "" {
 			*errs = append(*errs, fmt.Errorf("REDIS_URL must be a valid redis:// or rediss:// URL"))
+		} else if cfg.App.IsProduction() && u.Scheme != "rediss" {
+			*errs = append(*errs, fmt.Errorf("REDIS_URL must use rediss:// (TLS) in production"))
 		}
 	} else {
 		if _, _, err := net.SplitHostPort(cfg.Redis.Addr); err != nil {
@@ -356,6 +358,9 @@ func validate(cfg *Config, errs *[]error) {
 		}
 		if cfg.Redis.DB < 0 {
 			*errs = append(*errs, fmt.Errorf("REDIS_DB must not be negative"))
+		}
+		if cfg.App.IsProduction() && !cfg.Redis.TLS {
+			*errs = append(*errs, fmt.Errorf("REDIS_TLS=true is required in production"))
 		}
 	}
 	for name, d := range map[string]time.Duration{

@@ -532,24 +532,30 @@ func postMultiLegJournalTx(ctx context.Context, tx pgx.Tx, actorID, tenantID, jr
 		id            string
 		normalBalance string
 		allowNegative bool
+		status        string
 		posted        int64
 		avail         int64
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT ledger_account_id::text, normal_balance, allow_negative, posted_balance, available_balance
-		FROM ledger.balance_projections
-		WHERE ledger_account_id = ANY($1::uuid[])
-		ORDER BY ledger_account_id ASC
-		FOR UPDATE`, sorted)
+		SELECT bp.ledger_account_id::text, bp.normal_balance, bp.allow_negative, la.status, bp.posted_balance, bp.available_balance
+		FROM ledger.balance_projections bp
+		JOIN ledger.ledger_accounts la ON la.id = bp.ledger_account_id
+		WHERE bp.ledger_account_id = ANY($1::uuid[])
+		ORDER BY bp.ledger_account_id ASC
+		FOR UPDATE OF bp`, sorted)
 	if err != nil {
 		return "", mapPGError(err)
 	}
 	projs := make(map[string]*lp, len(sorted))
 	for rows.Next() {
 		var item lp
-		if err := rows.Scan(&item.id, &item.normalBalance, &item.allowNegative, &item.posted, &item.avail); err != nil {
+		if err := rows.Scan(&item.id, &item.normalBalance, &item.allowNegative, &item.status, &item.posted, &item.avail); err != nil {
 			rows.Close()
 			return "", err
+		}
+		if item.status != "ACTIVE" {
+			rows.Close()
+			return "", ErrConflict
 		}
 		projs[item.id] = &item
 	}
@@ -626,19 +632,29 @@ func (s *Service) ensureMerchantAccess(ctx context.Context, p Principal, merchan
 	if p.UserID == "" {
 		return ErrForbidden
 	}
-	var isMember bool
-	_ = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM merchants.merchant_users WHERE merchant_id = $1::uuid AND user_id = $2::uuid AND status = 'ACTIVE')`, merchantID, p.UserID).Scan(&isMember)
-	if isMember {
-		return nil
+	var memberRole string
+	err := s.db.QueryRow(ctx, `SELECT role FROM merchants.merchant_users WHERE merchant_id = $1::uuid AND user_id = $2::uuid AND status = 'ACTIVE'`, merchantID, p.UserID).Scan(&memberRole)
+	if err == nil {
+		if !manage || memberRole == "OWNER" {
+			return nil
+		}
+		return ErrForbidden
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return mapPGError(err)
 	}
 	if s.auth == nil {
 		return ErrForbidden
+	}
+	var targetTenantID string
+	if err := s.db.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM merchants.merchants WHERE id = $1::uuid`, merchantID).Scan(&targetTenantID); err != nil {
+		return mapPGError(err)
 	}
 	perm := "merchant.read"
 	if manage {
 		perm = "merchant.manage"
 	}
-	return s.requirePermission(ctx, p, perm, merchantID, "", p.TenantID)
+	return s.requirePermission(ctx, p, perm, merchantID, "", targetTenantID)
 }
 
 func (s *Service) requirePermission(ctx context.Context, p Principal, perm, resourceID, ownerID, tenantID string) error {

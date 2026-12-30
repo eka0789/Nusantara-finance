@@ -29,7 +29,7 @@ class FlutterSecureTokenStore implements SecureTokenStore {
       : _storage = storage ??
             const FlutterSecureStorage(
               aOptions: AndroidOptions(encryptedSharedPreferences: true),
-              iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+              iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device),
             );
 
   static const _kAccess = 'nf_access_token';

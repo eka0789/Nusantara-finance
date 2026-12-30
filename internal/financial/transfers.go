@@ -302,7 +302,7 @@ func (s *Service) DebitWallet(ctx context.Context, p Principal, walletID string,
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	const idemScope = "wallet.debit"
+	idemScope := "wallet.debit:" + p.UserID
 	if err := lockIdempotencyScope(ctx, tx, idemScope, idempotencyKey); err != nil {
 		return JournalTransaction{}, err
 	}
@@ -392,7 +392,7 @@ func (s *Service) Transfer(ctx context.Context, p Principal, sourceWalletID, des
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	const idemScope = "transactions.transfer"
+	idemScope := "transactions.transfer:" + p.UserID
 	if err := lockIdempotencyScope(ctx, tx, idemScope, idempotencyKey); err != nil {
 		return Transfer{}, err
 	}

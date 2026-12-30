@@ -128,6 +128,7 @@ func (s *Service) Login(ctx context.Context, email, password, mfaCode, deviceLab
 			return TokenPair{}, ErrMFARequired
 		}
 		if err := s.verifyMFA(ctx, id, mfaCode); err != nil {
+			s.recordFailedLogin(ctx, id)
 			return TokenPair{}, ErrMFARequired
 		}
 	}
@@ -258,8 +259,8 @@ func (s *Service) RevokeSession(ctx context.Context, p Principal, sessionID stri
 	if sessionID == "" {
 		sessionID = p.SessionID
 	}
-	var owner string
-	err := s.db.QueryRow(ctx, `SELECT user_id::text FROM identity.sessions WHERE id=$1::uuid`, sessionID).Scan(&owner)
+	var owner, targetTenant string
+	err := s.db.QueryRow(ctx, `SELECT s.user_id::text, coalesce(u.tenant_id::text,'') FROM identity.sessions s JOIN identity.users u ON u.id = s.user_id WHERE s.id=$1::uuid`, sessionID).Scan(&owner, &targetTenant)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrInvalidToken
 	}
@@ -267,7 +268,7 @@ func (s *Service) RevokeSession(ctx context.Context, p Principal, sessionID stri
 		return err
 	}
 	if owner != p.UserID {
-		allowed, e := s.HasPermission(ctx, p, "identity.sessions.revoke", sessionID, owner, p.TenantID)
+		allowed, e := s.HasPermission(ctx, p, "identity.sessions.revoke", sessionID, owner, targetTenant)
 		if e != nil {
 			return e
 		}

@@ -27,6 +27,15 @@ func Open(ctx context.Context, cfg config.DatabaseConfig, log zerolog.Logger) (*
 	poolCfg.MaxConnLifetime = cfg.MaxConnLifetime
 	poolCfg.MaxConnIdleTime = cfg.MaxConnIdleTime
 	poolCfg.ConnConfig.ConnectTimeout = cfg.ConnectTimeout
+	if poolCfg.ConnConfig.RuntimeParams == nil {
+		poolCfg.ConnConfig.RuntimeParams = make(map[string]string)
+	}
+	if _, ok := poolCfg.ConnConfig.RuntimeParams["statement_timeout"]; !ok {
+		poolCfg.ConnConfig.RuntimeParams["statement_timeout"] = "15000"
+	}
+	if _, ok := poolCfg.ConnConfig.RuntimeParams["lock_timeout"]; !ok {
+		poolCfg.ConnConfig.RuntimeParams["lock_timeout"] = "5000"
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {

@@ -7,16 +7,16 @@ on:
         description: "Target environment"
         required: true
         type: choice
-        options: [staging, production]
+        options: [staging, prod]
       action:
         description: "Deployment action"
         required: true
         type: choice
         options: [deploy, rollback]
       image_tag:
-        description: "Container image tag (for deploy)"
+        description: "Immutable container image tag or digest (required for deploy; 'latest' rejected)"
         required: false
-        default: "latest"
+        default: ""
       rollback_revision:
         description: "Helm revision to roll back to (0 = previous)"
         required: false
@@ -25,28 +25,45 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: cd-${{ inputs.environment }}
+  cancel-in-progress: false
+
 jobs:
   release:
     name: ${{ inputs.action }} -> ${{ inputs.environment }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: azure/setup-helm@v4
-      - name: Validate Helm chart rendering
+      - name: Validate release inputs and Helm chart rendering
         run: |
+          if [ "${{ inputs.action }}" = "deploy" ]; then
+            if [ -z "${{ inputs.image_tag }}" ] || [ "${{ inputs.image_tag }}" = "latest" ]; then
+              echo "ERROR: deploy requires an explicit immutable image_tag (not empty or 'latest')." >&2
+              exit 1
+            fi
+          fi
           helm lint deploy/helm/nusantara-finance
           helm template nusantara deploy/helm/nusantara-finance \
             -f deploy/helm/nusantara-finance/values.yaml \
             -f deploy/helm/nusantara-finance/values-${{ inputs.environment }}.yaml > /dev/null
-      - name: Execute atomic Helm deploy or rollback (requires cluster KUBECONFIG secret)
+      - name: Execute atomic Helm deploy or rollback
         run: |
+          set -euo pipefail
           if [ -z "${KUBECONFIG_B64:-}" ]; then
-            echo "KUBECONFIG_B64 secret not configured for ${{ inputs.environment }}; dry-run template validated."
-            exit 0
+            echo "ERROR: KUBECONFIG_B64 secret is not configured for ${{ inputs.environment }}." >&2
+            exit 1
           fi
-          echo "$KUBECONFIG_B64" | base64 -d > /tmp/kubeconfig
-          export KUBECONFIG=/tmp/kubeconfig
+          KUBE_TMP="$(mktemp)"
+          chmod 600 "$KUBE_TMP"
+          trap 'rm -f "$KUBE_TMP"' EXIT
+          echo "$KUBECONFIG_B64" | base64 -d > "$KUBE_TMP"
+          export KUBECONFIG="$KUBE_TMP"
           if [ "${{ inputs.action }}" = "rollback" ]; then
             helm rollback nusantara "${{ inputs.rollback_revision }}" -n "nusantara-finance-${{ inputs.environment }}" --wait --timeout 5m
           else

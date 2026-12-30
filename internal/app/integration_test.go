@@ -527,6 +527,11 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Reset test rate-limit keys before testing the fixed-window boundary so prior E2E requests don't skew counts.
+	if existingKeys, kErr := application.Redis().Client().Keys(ctx, cfg.RateLimit.KeyPrefix+"*").Result(); kErr == nil && len(existingKeys) > 0 {
+		_ = application.Redis().Client().Del(ctx, existingKeys...).Err()
+	}
+
 	// Real Redis-backed fixed-window limit: configured number allowed, next rejected.
 	for i := 0; i < cfg.RateLimit.Requests; i++ {
 		resp := doRequest(t, client, http.MethodGet, server.URL+"/api/v1")
@@ -560,6 +565,8 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if len(keys) < 1 {
 		t.Fatal("expected Redis-backed limiter keys")
 	}
+	// Clear exhausted window so subsequent Phase 4-8 E2E assertions can proceed.
+	_ = application.Redis().Client().Del(ctx, keys...).Err()
 	for _, key := range keys {
 		if !strings.HasPrefix(key, cfg.RateLimit.KeyPrefix) || strings.Contains(key, "127.0.0.1") {
 			t.Fatalf("limiter key is not a hashed subject: %q", key)
@@ -937,7 +944,7 @@ func integrationConfig(databaseURL, redisURL string) config.Config {
 		},
 		RateLimit: config.RateLimitConfig{
 			Enabled:    true,
-			Requests:   40,
+			Requests:   200,
 			Window:     time.Minute,
 			FailClosed: true,
 			KeyPrefix:  "nf:test:" + uuid.NewString()[:8] + ":",

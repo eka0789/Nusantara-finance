@@ -1,27 +1,39 @@
-# Disaster Recovery, Backup & PITR Runbook
+# Nusantara Finance — Disaster Recovery & Rollback Runbook
 
-## 1. Recovery Objectives (Target Production Contract)
+## 1. Recovery Objectives
+- **RPO (Recovery Point Objective):** `<= 5 seconds` (CloudNativePG synchronous replica + continuous WAL archiving to S3/Object Lock with KMS CMK encryption).
+- **RTO (Recovery Time Objective):** `<= 15 minutes` (automated Helm rollback or CloudNativePG Point-In-Time Recovery / regional standby failover).
+- **Backup Retention:** Daily base backups + continuous WAL archived for 35 days online; compliance archive retained `>= 5–10 years` in an immutable WORM (Object Lock) bucket replicated cross-region.
 
-| Metric | Target | Enforcement Mechanism |
-|---|---|---|
-| **RPO (Recovery Point Objective)** | `<= 5 seconds` (zero committed financial loss) | PostgreSQL 16 synchronous replication (`synchronous_commit = on`, `minSyncReplicas: 1`) + continuous WAL archiving to AES-256 encrypted object storage |
-| **RTO (Recovery Time Objective)** | `<= 15 minutes` (regional failover / PITR restore) | CloudNativePG automated failover (< 60s intra-region) + scripted PITR basebackup restore (< 15m cross-region) |
-| **Backup Retention** | `35 days` basebackups + continuous WAL; compliance archive `>= 5–10 years` per Indonesian regulation | `ScheduledBackup` daily 02:00 UTC + immutable object-lock bucket |
+## 2. Deployment Rollback Procedure (RTO < 3 minutes)
+```bash
+# Inspect Helm release history (unified namespace: nusantara-finance-prod)
+helm history nusantara -n nusantara-finance-prod
 
-## 2. Deployment Rollback Procedure
+# Roll back atomically to the previous known-good revision
+helm rollback nusantara 0 -n nusantara-finance-prod --wait --timeout 5m
+```
+Alternatively, trigger `.github/workflows/cd.yml` (`environment: prod`, `action: rollback`).
 
-1. Identify failed release: `helm history nusantara -n nusantara-finance-prod`
-2. Roll back atomically: `helm rollback nusantara <revision> -n nusantara-finance-prod --wait`
-3. Verify `/health/ready` returns `200 OK` and Prometheus 5xx rate drops below `0.5%`.
-4. **Never** run destructive `migrate down` on production financial tables; all schema migrations follow expand/contract backward compatibility.
+## 3. PostgreSQL Point-In-Time Recovery (PITR)
+1. Freeze write traffic via Ingress/WAF maintenance rule or scale `nusantara-api` to `0`.
+2. Provision a recovery CloudNativePG `Cluster` referencing `barmanObjectStore` with `bootstrap.recovery.recoveryTarget.targetTime: "<RFC3339-UTC>"`.
+3. Verify all 5 financial ledger invariants before restoring traffic:
+   - `public.schema_migrations.dirty = false`
+   - `unbalanced_currencies = 0`
+   - `unbalanced_journals = 0`
+   - `negative_non_negative_accounts = 0`
+   - `balance_projection_drift = 0`
+4. Run `deploy/scripts/pg-backup-restore-test.sh` (fails closed on any invariant breach).
 
-## 3. PostgreSQL PITR Restoration Drill Procedure
+## 4. Cryptographic Key & KYC Object Store Recovery
+- **Vault/KMS Key Escrow:** `CUSTOMER_PII_ENCRYPTION_KEY`, `MFA_ENCRYPTION_KEY`, and `JWT_SIGNING_SECRET` are stored in HashiCorp Vault / Cloud KMS with multi-region key replication and Shamir/HSM quorum recovery. Without these keys, restored PostgreSQL PII and MFA secrets cannot be decrypted.
+- **KYC Document Object Store:** Private encrypted bucket (`ObjectRoot`) must be replicated cross-region with versioning enabled and verified alongside PostgreSQL PITR timestamps.
 
-1. Restore basebackup + WAL up to target timestamp (`recovery_target_time`) into an isolated verification database (`*_restore_verify_test`).
-2. Run all 5 SQL financial invariant checks from [financial_core_queries.sql](sql/financial_core_queries.sql):
-   - Zero unbalanced journals
-   - Global trial balance per currency == 0 variance
-   - Zero balance projection drift vs `ledger.journal_entries`
-   - Zero negative balances on non-negative accounts
-   - Zero missing outbox/audit records
-3. Record measured restore duration and row checksums in the quarterly DR audit log.
+## 5. Post-PITR Outbox & External Payment Reconciliation
+1. Before restarting the outbox relay worker after a PITR restore, pause outbound Kafka/partner dispatches.
+2. Run `POST /api/v1/payments/reconcile` against all active payment providers to reconcile any `PROCESSING` or `UNKNOWN` orders that may have completed externally after the recovery timestamp.
+3. Resume outbox relay only after reconciliation confirms zero duplicate outbound disbursement risks.
+
+## 6. Automated Backup & Restoration Verification Drill
+Execute `deploy/scripts/pg-backup-restore-test.sh` weekly in staging (and quarterly on multi-GB cloud PITR snapshots), recording actual wall-clock RTO and RPO in the incident/audit log.

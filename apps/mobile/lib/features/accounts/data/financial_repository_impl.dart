@@ -14,13 +14,15 @@ class FinancialRepositoryImpl implements FinancialRepository {
 
   @override
   Future<AccountModel> getAccount(String accountId) async {
-    final data = await _api.get('/api/v1/accounts/$accountId') as Map<String, dynamic>;
+    final safeId = Uri.encodeComponent(accountId);
+    final data = await _api.get('/api/v1/accounts/$safeId') as Map<String, dynamic>;
     return AccountModel.fromJson(data);
   }
 
   @override
   Future<WalletModel> getWalletBalance(String walletId) async {
-    final data = await _api.get('/api/v1/wallets/$walletId/balance') as Map<String, dynamic>;
+    final safeId = Uri.encodeComponent(walletId);
+    final data = await _api.get('/api/v1/wallets/$safeId/balance') as Map<String, dynamic>;
     return WalletModel.fromJson(data);
   }
 
@@ -58,7 +60,8 @@ class FinancialRepositoryImpl implements FinancialRepository {
 
   @override
   Future<TransactionModel> getTransaction(String txId) async {
-    final data = await _api.get('/api/v1/transactions/$txId') as Map<String, dynamic>;
+    final safeId = Uri.encodeComponent(txId);
+    final data = await _api.get('/api/v1/transactions/$safeId') as Map<String, dynamic>;
     return TransactionModel.fromJson(data);
   }
 

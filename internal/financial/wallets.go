@@ -166,9 +166,15 @@ func (s *Service) GetWalletBalance(ctx context.Context, p Principal, walletID st
 	if !isValidUUID(walletID) {
 		return WalletBalance{}, ErrInvalidInput
 	}
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return WalletBalance{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
 	var ownerID, tenantID, normalBalance string
 	var out WalletBalance
-	err := s.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		SELECT w.id::text, w.owner_user_id::text, coalesce(w.tenant_id::text,''),
 		       w.ledger_account_id::text, trim(w.currency), bp.normal_balance,
 		       bp.available_balance, bp.posted_balance, bp.version,
@@ -185,7 +191,7 @@ func (s *Service) GetWalletBalance(ctx context.Context, p Principal, walletID st
 		return WalletBalance{}, err
 	}
 
-	err = s.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		SELECT COALESCE(SUM(CASE WHEN side = $2 THEN amount ELSE -amount END), 0)
 		FROM ledger.journal_entries
 		WHERE ledger_account_id = $1::uuid`, out.LedgerAccountID, normalBalance).

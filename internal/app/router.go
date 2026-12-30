@@ -79,34 +79,31 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	info := func(c *gin.Context) {
 		httpx.Respond(c, 200, buildinfo.Current(deps.Config.App.Name))
 	}
-	if deps.Config.RateLimit.Enabled {
-		router.GET("/api/v1",
-			middleware.RateLimit(deps.RateLimiter, deps.Config.RateLimit),
-			info,
-		)
-	} else {
-		router.GET("/api/v1", info)
+	apiV1 := router.Group("/api/v1")
+	if deps.Config.RateLimit.Enabled && deps.RateLimiter != nil {
+		apiV1.Use(middleware.RateLimit(deps.RateLimiter, deps.Config.RateLimit))
 	}
+	apiV1.GET("", info)
 	if deps.Identity != nil {
-		identity.RegisterRoutes(router.Group("/api/v1"), deps.Identity, deps.Config.HTTP.MaxBodyBytes, deps.RateLimiter, deps.Config.RateLimit)
+		identity.RegisterRoutes(apiV1, deps.Identity, deps.Config.HTTP.MaxBodyBytes, deps.RateLimiter, deps.Config.RateLimit)
 	}
 	if deps.Customer != nil {
-		customer.RegisterRoutes(router.Group("/api/v1"), deps.Customer, deps.Identity, deps.Config.HTTP.MaxBodyBytes, deps.Config.Customer.UploadMaxBytes)
+		customer.RegisterRoutes(apiV1, deps.Customer, deps.Identity, deps.Config.HTTP.MaxBodyBytes, deps.Config.Customer.UploadMaxBytes)
 	}
 	if deps.Financial != nil {
-		financial.RegisterRoutes(router.Group("/api/v1"), deps.Financial, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
+		financial.RegisterRoutes(apiV1, deps.Financial, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
 	}
 	if deps.TxEngine != nil {
-		txengine.RegisterRoutes(router.Group("/api/v1"), deps.TxEngine, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
+		txengine.RegisterRoutes(apiV1, deps.TxEngine, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
 	}
 	if deps.Payments != nil {
-		payments.RegisterRoutes(router.Group("/api/v1"), deps.Payments, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
+		payments.RegisterRoutes(apiV1, deps.Payments, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
 	}
 	if deps.Merchant != nil {
-		merchant.RegisterRoutes(router.Group("/api/v1"), deps.Merchant, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
+		merchant.RegisterRoutes(apiV1, deps.Merchant, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
 	}
 	if deps.RiskCompliance != nil {
-		riskcompliance.RegisterRoutes(router.Group("/api/v1"), deps.RiskCompliance, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
+		riskcompliance.RegisterRoutes(apiV1, deps.RiskCompliance, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
 	}
 
 	return router, nil

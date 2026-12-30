@@ -1,59 +1,80 @@
 groups:
   - name: nusantara-finance-slo-alerts
-    interval: 30s
     rules:
       - alert: HighAPIErrorRate
         expr: |
           sum(rate(http_requests_total{service="nusantara-api",status=~"5.."}[5m]))
-          / clamp_min(sum(rate(http_requests_total{service="nusantara-api"}[5m])), 1) > 0.005
-        for: 5m
+          /
+          clamp_min(sum(rate(http_requests_total{service="nusantara-api"}[5m])), 1) > 0.005
+        for: 3m
         labels:
           severity: critical
-          slo: availability
         annotations:
-          summary: "Nusantara API 5xx error rate exceeded 0.5% for 5 minutes"
+          summary: "Nusantara API 5xx error rate > 0.5% (SLO breach)"
+          description: "5xx error ratio exceeded 0.5% for 3 consecutive minutes."
 
-      - alert: HighAPIP99Latency
-        expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service="nusantara-api"}[5m])) by (le)) > 0.5
+      - alert: HighAPILatencyP99
+        expr: |
+          histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service="nusantara-api"}[5m])) by (le)) > 0.5
         for: 5m
         labels:
           severity: warning
-          slo: latency
         annotations:
-          summary: "Nusantara API p99 latency exceeded 500ms"
+          summary: "Nusantara API p99 latency > 500ms"
 
-      - alert: HighTransactionPostingLatency
-        expr: histogram_quantile(0.99, sum(rate(ledger_journal_post_duration_seconds_bucket[5m])) by (le)) > 0.3
+      - alert: LedgerPostingLatencyBreach
+        expr: |
+          histogram_quantile(0.99, sum(rate(financial_ledger_post_duration_seconds_bucket[5m])) by (le)) > 0.3
         for: 5m
         labels:
           severity: critical
-          slo: financial_latency
         annotations:
-          summary: "Double-entry ledger posting p99 latency exceeded 300ms"
+          summary: "Double-entry ledger posting p99 > 300ms"
 
       - alert: OutboxQueueLagHigh
         expr: nusantara_outbox_pending_events > 500
-        for: 3m
+        for: 5m
         labels:
           severity: warning
-          slo: queue_lag
         annotations:
-          summary: "Transactional outbox pending queue lag exceeded 500 events"
+          summary: "Transactional outbox pending queue lag > 500 events"
 
       - alert: PostgresReplicationLagHigh
         expr: cnpg_pg_replication_lag > 5
         for: 2m
         labels:
           severity: critical
-          slo: rpo
         annotations:
-          summary: "PostgreSQL synchronous replication lag exceeded 5 seconds"
+          summary: "PostgreSQL HA replication lag > 5s (RPO at risk)"
 
-      - alert: LedgerInvariantBreak
-        expr: nusantara_ledger_reconciliation_breaks > 0
+      - alert: PostgresWALArchivingFailing
+        expr: cnpg_pg_stat_archiver_failed_count > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CloudNativePG WAL archiving failures detected (PITR at risk)"
+
+      - alert: KafkaUnderReplicatedPartitions
+        expr: kafka_server_replicamanager_underreplicatedpartitions > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Kafka HA has under-replicated partitions"
+
+      - alert: RedisInstanceDown
+        expr: redis_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis HA instance unreachable (rate limiting degraded)"
+
+      - alert: LedgerInvariantViolation
+        expr: nusantara_ledger_unbalanced_journals_total > 0
         for: 1m
         labels:
-          severity: page
-          slo: financial_integrity
+          severity: critical
         annotations:
-          summary: "CRITICAL: Financial ledger reconciliation break detected"
+          summary: "CRITICAL: Unbalanced financial journal detected"

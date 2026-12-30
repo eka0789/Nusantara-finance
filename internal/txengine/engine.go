@@ -82,7 +82,7 @@ func (e *Engine) CreateInternalTransfer(ctx context.Context, p Principal, req Cr
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	const idemScope = "txengine.transfer"
+	idemScope := "txengine.transfer:" + p.UserID
 	if err := lockIdempotencyScope(ctx, tx, idemScope, req.IdempotencyKey); err != nil {
 		return Transaction{}, err
 	}

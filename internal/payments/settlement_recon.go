@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"errors"
 	"strings"
 )
 
@@ -38,6 +39,9 @@ func (s *Service) RefundPaymentOrder(ctx context.Context, p Principal, originalO
 	if err != nil {
 		return PaymentOrder{}, mapPGError(err)
 	}
+	if p.TenantID != "" && tenantID != "" && p.TenantID != tenantID {
+		return PaymentOrder{}, ErrForbidden
+	}
 	if direction != "INBOUND" || (status != "COMPLETED" && status != "SETTLED") {
 		return PaymentOrder{}, ErrConflict
 	}
@@ -49,18 +53,9 @@ func (s *Service) RefundPaymentOrder(ctx context.Context, p Principal, originalO
 	if err := ensureProviderAllowed(provider); err != nil {
 		return PaymentOrder{}, err
 	}
-	refundRef := generateReference("RFD")
-	refRes, err := provider.Refund(ctx, RefundRequest{
-		OriginalProviderReference: provRef,
-		RefundReference:           refundRef,
-		Amount:                    amount,
-		Currency:                  currency,
-		Reason:                    reason,
-	})
-	if err != nil {
-		return PaymentOrder{}, err
-	}
 
+	// Phase A: Debit customer wallet and commit PROCESSING refund order BEFORE external provider call.
+	refundRef := generateReference("RFD")
 	fundingLA, err := systemAccountIDTx(ctx, tx, "1010", currency)
 	if err != nil {
 		return PaymentOrder{}, err
@@ -74,13 +69,13 @@ func (s *Service) RefundPaymentOrder(ctx context.Context, p Principal, originalO
 	var refundOrder PaymentOrder
 	err = tx.QueryRow(ctx, `
 		INSERT INTO payments.payment_orders
-		    (reference, idempotency_key, order_type, direction, provider_code, provider_reference,
+		    (reference, idempotency_key, order_type, direction, provider_code,
 		     account_id, wallet_id, amount, currency, status, journal_id, refund_of_order_id, initiated_by, tenant_id)
-		VALUES ($1, $2, 'REFUND', 'OUTBOUND', $3, $4, $5::uuid, $6::uuid, $7, $8, 'COMPLETED', $9::uuid, $10::uuid, nullif($11,'')::uuid, nullif($12,'')::uuid)
+		VALUES ($1, $2, 'REFUND', 'OUTBOUND', $3, $4::uuid, $5::uuid, $6, $7, 'PROCESSING', $8::uuid, $9::uuid, nullif($10,'')::uuid, nullif($11,'')::uuid)
 		RETURNING id::text, reference, idempotency_key, order_type, direction, provider_code, coalesce(provider_reference,''),
 		          account_id::text, wallet_id::text, amount, fee_amount, trim(currency), status, coalesce(journal_id::text,''),
 		          coalesce(refund_of_order_id::text,''), created_at, updated_at`,
-		refundRef, idempotencyKey, provCode, refRes.ProviderRefundReference,
+		refundRef, idempotencyKey, provCode,
 		accountID, walletID, amount, currency, jrnID, originalOrderID, p.UserID, tenantID).
 		Scan(&refundOrder.ID, &refundOrder.Reference, &refundOrder.IdempotencyKey, &refundOrder.OrderType, &refundOrder.Direction,
 			&refundOrder.ProviderCode, &refundOrder.ProviderReference, &refundOrder.AccountID, &refundOrder.WalletID,
@@ -89,16 +84,55 @@ func (s *Service) RefundPaymentOrder(ctx context.Context, p Principal, originalO
 	if err != nil {
 		return PaymentOrder{}, mapPGError(err)
 	}
-
 	if _, err := tx.Exec(ctx, `UPDATE payments.payment_orders SET status = 'REFUNDED', version = version + 1, updated_at = now() WHERE id = $1::uuid`, originalOrderID); err != nil {
 		return PaymentOrder{}, mapPGError(err)
 	}
-	_ = writeOutbox(ctx, tx, "payment_order", refundOrder.ID, "payment.refunded", refundOrder)
-	_ = writeAudit(ctx, tx, p.UserID, tenantID, "payment.refunded", "payment_order", originalOrderID, map[string]any{
-		"refundOrderId": refundOrder.ID, "reason": reason,
-	})
 	if err := tx.Commit(ctx); err != nil {
 		return PaymentOrder{}, mapPGError(err)
+	}
+
+	// Phase B: Invoke external provider refund outside any open DB transaction.
+	refRes, refErr := provider.Refund(ctx, RefundRequest{
+		OriginalProviderReference: provRef,
+		RefundReference:           refundRef,
+		Amount:                    amount,
+		Currency:                  currency,
+		Reason:                    reason,
+	})
+
+	// Phase C: Finalize refund order outcome.
+	tx2, err := s.db.Begin(ctx)
+	if err != nil {
+		return refundOrder, err
+	}
+	defer tx2.Rollback(ctx) //nolint:errcheck
+
+	switch {
+	case errors.Is(refErr, ErrProviderRejected):
+		compJrnID, cErr := compensateOrderTx(ctx, tx2, p.UserID, tenantID, refundOrder.ID, refundRef, jrnID, walletLA, fundingLA, currency, amount, "REFUND_REJECTED", refErr.Error())
+		if cErr != nil {
+			return refundOrder, cErr
+		}
+		_, _ = tx2.Exec(ctx, `UPDATE payments.payment_orders SET status = $2, version = version + 1, updated_at = now() WHERE id = $1::uuid`, originalOrderID, status)
+		refundOrder.Status = "COMPENSATED"
+		refundOrder.CompensationJournalID = compJrnID
+	case refErr != nil:
+		_, _ = tx2.Exec(ctx, `UPDATE payments.payment_orders SET status = 'UNKNOWN', failure_code = 'REFUND_AMBIGUOUS', failure_reason = $2, version = version + 1, updated_at = now() WHERE id = $1::uuid`, refundOrder.ID, refErr.Error())
+		_ = writeDeadLetter(ctx, tx2, "REFUND_DISPATCH", refundOrder.ID, provCode, refundOrder, refErr.Error(), 1)
+		refundOrder.Status = "UNKNOWN"
+	default:
+		if _, err := tx2.Exec(ctx, `UPDATE payments.payment_orders SET status = 'COMPLETED', provider_reference = nullif($2,''), version = version + 1, updated_at = now() WHERE id = $1::uuid`, refundOrder.ID, refRes.ProviderRefundReference); err != nil {
+			return refundOrder, mapPGError(err)
+		}
+		refundOrder.Status = "COMPLETED"
+		refundOrder.ProviderReference = refRes.ProviderRefundReference
+		_ = writeOutbox(ctx, tx2, "payment_order", refundOrder.ID, "payment.refunded", refundOrder)
+		_ = writeAudit(ctx, tx2, p.UserID, tenantID, "payment.refunded", "payment_order", originalOrderID, map[string]any{
+			"refundOrderId": refundOrder.ID, "reason": reason,
+		})
+	}
+	if err := tx2.Commit(ctx); err != nil {
+		return refundOrder, mapPGError(err)
 	}
 	return refundOrder, nil
 }
@@ -214,7 +248,7 @@ func (s *Service) ReconcileProvider(ctx context.Context, p Principal, providerCo
 		FROM payments.payment_orders po
 		JOIN accounts.wallets w ON w.id = po.wallet_id
 		WHERE po.provider_code = $1 AND po.provider_reference IS NOT NULL
-		  AND po.status IN ('UNKNOWN', 'PROCESSING', 'COMPLETED', 'SETTLED')
+		  AND po.status IN ('PENDING', 'UNKNOWN', 'PROCESSING', 'COMPLETED', 'SETTLED')
 		ORDER BY po.created_at ASC
 		FOR UPDATE OF po`, providerCode)
 	if err != nil {
@@ -266,6 +300,28 @@ func (s *Service) ReconcileProvider(ctx context.Context, p Principal, providerCo
 			item.ProviderStatus = provRes.Status
 			item.ProviderAmount = provRes.Amount
 			switch {
+			case provRes.Amount > 0 && provRes.Amount != o.amount:
+				item.Result = "AMOUNT_MISMATCH"
+				run.MismatchCount++
+			case o.status == "PENDING" && o.direction == "INBOUND" && provRes.Status == "COMPLETED":
+				fundingLA, fErr := systemAccountIDTx(ctx, tx, "1010", o.currency)
+				if fErr != nil {
+					return ReconciliationRun{}, fErr
+				}
+				jID, jErr := postTwoLegJournalTx(ctx, tx, p.UserID, o.tenantID, "FUNDING", o.currency, o.ref, "recon-in:"+o.id, "Reconciled delayed inbound payment "+o.ref, fundingLA, o.walletLA, o.amount, "")
+				if jErr != nil {
+					return ReconciliationRun{}, jErr
+				}
+				if _, uErr := tx.Exec(ctx, `UPDATE payments.payment_orders SET status = 'COMPLETED', journal_id = $2::uuid, failure_code = NULL, failure_reason = NULL, version = version + 1, updated_at = now() WHERE id = $1::uuid`, o.id, jID); uErr != nil {
+					return ReconciliationRun{}, mapPGError(uErr)
+				}
+				if _, vErr := tx.Exec(ctx, `UPDATE payments.virtual_accounts SET status = 'PAID', updated_at = now() WHERE order_id = $1::uuid AND status = 'ACTIVE'`, o.id); vErr != nil {
+					return ReconciliationRun{}, mapPGError(vErr)
+				}
+				_ = writeOutbox(ctx, tx, "payment_order", o.id, "payment.inbound.reconciled", map[string]any{"orderId": o.id, "journalId": jID, "amount": o.amount})
+				item.Result = "RESOLVED_UNKNOWN"
+				item.Notes = "Reconciled delayed inbound PENDING order to COMPLETED and posted funding journal"
+				run.ResolvedUnknownCount++
 			case o.status == "UNKNOWN" && provRes.Status == "COMPLETED":
 				_, _ = tx.Exec(ctx, `UPDATE payments.payment_orders SET status = 'COMPLETED', failure_code = NULL, failure_reason = NULL, version = version + 1, updated_at = now() WHERE id = $1::uuid`, o.id)
 				item.Result = "RESOLVED_UNKNOWN"
@@ -282,10 +338,10 @@ func (s *Service) ReconcileProvider(ctx context.Context, p Principal, providerCo
 				item.Result = "RESOLVED_UNKNOWN"
 				item.Notes = "Resolved UNKNOWN order to COMPENSATED from provider failure"
 				run.ResolvedUnknownCount++
-			case provRes.Amount != o.amount:
-				item.Result = "AMOUNT_MISMATCH"
-				run.MismatchCount++
 			case (o.status == "COMPLETED" || o.status == "SETTLED") && provRes.Status == "COMPLETED":
+				item.Result = "MATCHED"
+				run.MatchedCount++
+			case o.status == "PENDING" && provRes.Status == "PENDING":
 				item.Result = "MATCHED"
 				run.MatchedCount++
 			default:

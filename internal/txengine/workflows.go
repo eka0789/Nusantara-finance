@@ -83,6 +83,9 @@ func (e *Engine) AuthorizeTransaction(ctx context.Context, p Principal, txID, id
 	if err != nil {
 		return Transaction{}, err
 	}
+	if p.TenantID != "" && out.TenantID != "" && p.TenantID != out.TenantID {
+		return Transaction{}, ErrForbidden
+	}
 	if out.Status != StatusPending {
 		return Transaction{}, fmt.Errorf("%w: cannot authorize transaction in status %s", ErrInvalidTransition, out.Status)
 	}

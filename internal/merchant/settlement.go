@@ -222,17 +222,21 @@ func (s *Service) ExecuteSettlementBatch(ctx context.Context, p Principal, batch
 	if err != nil {
 		return MerchantSettlementBatch{}, mapPGError(err)
 	}
+	if p.TenantID != "" && tenantID != "" && p.TenantID != tenantID {
+		return MerchantSettlementBatch{}, ErrForbidden
+	}
 	if batch.Status != "APPROVED" {
 		return MerchantSettlementBatch{}, ErrConflict
 	}
 
-	// STRICT INVARIANT: Reconcile settlement batch directly against posted ledger.journal_entries.
+	// STRICT INVARIANT: Reconcile settlement batch directly against unreversed posted ledger.journal_entries.
 	var ledgerVerifiedSum int64
 	var ledgerMatchedItems int
 	err = tx.QueryRow(ctx, `
 		SELECT COUNT(DISTINCT msi.merchant_transaction_id), COALESCE(SUM(je.amount), 0)
 		FROM settlement.merchant_settlement_items msi
 		JOIN merchants.merchant_transactions mt ON mt.id = msi.merchant_transaction_id
+		  AND NOT EXISTS (SELECT 1 FROM ledger.journal_reversals jr WHERE jr.original_journal_id = mt.journal_id)
 		JOIN ledger.journal_entries je ON je.journal_id = mt.journal_id
 		WHERE msi.batch_id = $1::uuid
 		  AND je.ledger_account_id = $2::uuid

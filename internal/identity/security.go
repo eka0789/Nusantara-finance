@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/binary"
@@ -195,7 +196,8 @@ func VerifyTOTP(secret, code string, now time.Time, lastAcceptedStep int64) (int
 		sum := mac.Sum(nil)
 		offset := sum[len(sum)-1] & 0x0f
 		value := (uint32(sum[offset])&0x7f)<<24 | uint32(sum[offset+1])<<16 | uint32(sum[offset+2])<<8 | uint32(sum[offset+3])
-		if fmt.Sprintf("%06d", value%1_000_000) == code {
+		expected := fmt.Sprintf("%06d", value%1_000_000)
+		if subtle.ConstantTimeCompare([]byte(expected), []byte(code)) == 1 {
 			return candidate, true
 		}
 	}

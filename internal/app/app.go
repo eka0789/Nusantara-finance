@@ -91,7 +91,12 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize KYC private store: %w", err)
 	}
-	customerService, err := customer.NewService(db.Pool(), identityService, cfg.Customer.PIIEncryptionKey, privateStore, customer.MockProvider{}, cfg.Customer.UploadMaxBytes, cfg.Customer.UploadURLTTL)
+	var kycProvider customer.Provider
+	if !cfg.App.IsProduction() {
+		// Sandbox mock KYC provider is registered only in non-production environments.
+		kycProvider = customer.MockProvider{}
+	}
+	customerService, err := customer.NewService(db.Pool(), identityService, cfg.Customer.PIIEncryptionKey, privateStore, kycProvider, cfg.Customer.UploadMaxBytes, cfg.Customer.UploadURLTTL)
 	if err != nil {
 		_ = redisClient.Close()
 		db.Close()

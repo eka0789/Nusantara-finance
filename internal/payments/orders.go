@@ -361,24 +361,8 @@ func (s *Service) executeOutboundOrder(ctx context.Context, p Principal, orderTy
 	defer tx2.Rollback(ctx) //nolint:errcheck
 
 	switch {
-	case errors.Is(dispatchErr, ErrProviderTimeout) || provStatus == "UNKNOWN":
-		// Timeout MUST NOT be treated as confirmed failure -> UNKNOWN for reconciliation.
-		_, err = tx2.Exec(ctx, `
-			UPDATE payments.payment_orders
-			SET status = 'UNKNOWN', provider_reference = nullif($2,''), failure_code = 'PROVIDER_TIMEOUT',
-			    failure_reason = 'Provider request timed out; awaiting reconciliation', version = version + 1, updated_at = now()
-			WHERE id = $1::uuid`, out.ID, provRef)
-		if err != nil {
-			return out, mapPGError(err)
-		}
-		out.Status = "UNKNOWN"
-		out.ProviderReference = provRef
-		out.FailureCode = "PROVIDER_TIMEOUT"
-		_ = writeOutbox(ctx, tx2, "payment_order", out.ID, "payment.outbound.unknown", out)
-		_ = writeAudit(ctx, tx2, p.UserID, w.tenantID, "payment.outbound.unknown", "payment_order", out.ID, map[string]any{"providerReference": provRef})
-
-	case dispatchErr != nil || provStatus == "FAILED":
-		// Confirmed rejection or exhausted transient retries -> dead-letter if error + compensate wallet!
+	case errors.Is(dispatchErr, ErrProviderRejected) || provStatus == "FAILED":
+		// Confirmed provider rejection -> dead-letter if error + compensate wallet.
 		errMsg := failReason
 		if dispatchErr != nil {
 			errMsg = dispatchErr.Error()
@@ -394,6 +378,30 @@ func (s *Service) executeOutboundOrder(ctx context.Context, p Principal, orderTy
 		out.CompensationJournalID = compJrnID
 		out.FailureCode = failCode
 		out.FailureReason = errMsg
+
+	case dispatchErr != nil || provStatus == "UNKNOWN":
+		// Timeout or ambiguous transient/network error MUST NOT auto-compensate -> UNKNOWN for reconciliation.
+		code := "PROVIDER_TIMEOUT"
+		reason := "Provider request timed out; awaiting reconciliation"
+		if dispatchErr != nil && !errors.Is(dispatchErr, ErrProviderTimeout) {
+			code = "PROVIDER_AMBIGUOUS_ERROR"
+			reason = dispatchErr.Error()
+			_ = writeDeadLetter(ctx, tx2, "OUTBOUND_DISPATCH", out.ID, providerCode, out, reason, attempts)
+		}
+		_, err = tx2.Exec(ctx, `
+			UPDATE payments.payment_orders
+			SET status = 'UNKNOWN', provider_reference = nullif($2,''), failure_code = $3,
+			    failure_reason = $4, version = version + 1, updated_at = now()
+			WHERE id = $1::uuid`, out.ID, provRef, code, reason)
+		if err != nil {
+			return out, mapPGError(err)
+		}
+		out.Status = "UNKNOWN"
+		out.ProviderReference = provRef
+		out.FailureCode = code
+		out.FailureReason = reason
+		_ = writeOutbox(ctx, tx2, "payment_order", out.ID, "payment.outbound.unknown", out)
+		_ = writeAudit(ctx, tx2, p.UserID, w.tenantID, "payment.outbound.unknown", "payment_order", out.ID, map[string]any{"providerReference": provRef, "code": code})
 
 	default:
 		// Confirmed COMPLETED.

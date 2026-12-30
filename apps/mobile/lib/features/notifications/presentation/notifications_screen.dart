@@ -8,7 +8,25 @@ import '../../../core/theme/app_theme.dart';
 
 final notificationsInboxProvider = StateProvider<List<PushMessage>>((ref) => const []);
 
-/// Screen 17: Notifications inbox with deep-link navigation.
+const _allowedDeepLinkPrefixes = <String>[
+  '/home',
+  '/accounts',
+  '/wallet',
+  '/transactions',
+  '/notifications',
+  '/profile',
+  '/security',
+  '/help',
+];
+
+bool _isAllowedDeepLink(String? path) {
+  if (path == null || path.isEmpty || path.contains('..') || !path.startsWith('/')) {
+    return false;
+  }
+  return _allowedDeepLinkPrefixes.any((prefix) => path == prefix || path.startsWith('$prefix/'));
+}
+
+/// Screen 17: Notifications inbox with allowlisted deep-link navigation.
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
 
@@ -42,7 +60,7 @@ class NotificationsScreen extends ConsumerWidget {
                   leading: const Icon(Icons.notifications_active, color: AppColors.gold),
                   title: Text(msg.title, style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(msg.body),
-                  onTap: msg.deepLinkPath != null ? () => context.push(msg.deepLinkPath!) : null,
+                  onTap: _isAllowedDeepLink(msg.deepLinkPath) ? () => context.push(msg.deepLinkPath!) : null,
                 ),
               );
             },

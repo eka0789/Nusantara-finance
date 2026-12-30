@@ -3,6 +3,8 @@ package financial
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // GetAccountStatement generates a ledger-derived statement for an account (or a
@@ -41,8 +43,14 @@ func (s *Service) GetAccountStatement(ctx context.Context, p Principal, accountI
 		GeneratedAt:   time.Now().UTC(),
 	}
 
-	// Opening balance prior to `from`.
-	err = s.db.QueryRow(ctx, `
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return AccountStatement{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	// Opening balance prior to `from` (atomic snapshot with period entries).
+	err = tx.QueryRow(ctx, `
 		SELECT COALESCE(SUM(CASE WHEN je.side = la.normal_balance THEN je.amount ELSE -je.amount END), 0)
 		FROM ledger.journal_entries je
 		JOIN ledger.ledger_accounts la ON la.id = je.ledger_account_id
@@ -55,7 +63,7 @@ func (s *Service) GetAccountStatement(ctx context.Context, p Principal, accountI
 		return AccountStatement{}, err
 	}
 
-	rows, err := s.db.Query(ctx, `
+	rows, err := tx.Query(ctx, `
 		SELECT jt.id::text, jt.reference, coalesce(jt.external_reference,''), jt.journal_type,
 		       w.id::text, je.ledger_account_id::text, je.side, je.amount,
 		       CASE WHEN je.side = la.normal_balance THEN je.amount ELSE -je.amount END AS signed_delta,
@@ -67,7 +75,7 @@ func (s *Service) GetAccountStatement(ctx context.Context, p Principal, accountI
 		WHERE w.account_id = $1::uuid
 		  AND ($2 = '' OR w.id = nullif($2,'')::uuid)
 		  AND je.posted_at >= $3
-		  AND je.posted_at <= $4
+		  AND je.posted_at < $4
 		ORDER BY je.posted_at ASC, je.id ASC`,
 		accountID, walletID, from.UTC(), to.UTC())
 	if err != nil {

@@ -6,6 +6,7 @@ package txengine
 
 import (
 	"fmt"
+	"math/bits"
 
 	"github.com/nusantara-finance/nusantara-finance/internal/money"
 )
@@ -102,10 +103,14 @@ func CalculateFee(amount int64, s FeeSchedule) (int64, error) {
 			return 0, fmt.Errorf("%w: invalid bps %d", ErrInvalidInput, s.BPS)
 		}
 		if s.BPS > 0 {
-			// Ceiling integer division: (amount * bps + 9999) / 10000 using uint64 to avoid signed overflow.
-			uAmt := uint64(amount)
-			uBPS := uint64(s.BPS)
-			raw := (uAmt*uBPS + 9999) / 10000
+			// Overflow-safe ceiling integer division: ceil(amount * bps / 10000) using 128-bit arithmetic.
+			hi, lo := bits.Mul64(uint64(amount), uint64(s.BPS))
+			lo, carry := bits.Add64(lo, 9999, 0)
+			hi += carry
+			if hi >= 10000 {
+				return 0, money.ErrOverflow
+			}
+			raw, _ := bits.Div64(hi, lo, 10000)
 			if raw > uint64(1<<62) {
 				return 0, money.ErrOverflow
 			}

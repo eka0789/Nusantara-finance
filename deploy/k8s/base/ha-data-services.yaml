@@ -1,9 +1,9 @@
-# High-Availability Data Services (Production Blueprints):
-# 1. PostgreSQL 16 HA (CloudNativePG) with synchronous replica + continuous WAL PITR archiving
-# 2. Scheduled daily encrypted PostgreSQL base backups
-# 3. Redis HA (3-node Sentinel/Replication)
-# 4. Kafka HA (3-broker KRaft cluster, RF=3, min.insync.replicas=2)
-
+# High-Availability Data Services Blueprints (Production Hardened):
+# 1. PostgreSQL 16 HA via CloudNativePG with synchronous replication, multi-AZ anti-affinity,
+#    IRSA/Workload Identity S3 WAL PITR archiving, and daily ScheduledBackup.
+# 2. Redis HA (Cluster mode + TLS + encrypted PVC + PSA restricted + mounted ACL/config — no CLI password).
+# 3. Kafka HA via Strimzi Operator (3-broker KRaft cluster with TLS + SCRAM-SHA-512 auth + simple ACLs).
+---
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -11,48 +11,71 @@ metadata:
   namespace: nusantara-finance
 spec:
   instances: 3
-  imageName: ghcr.io/cloudnative-pg/postgresql:16.6
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+  primaryUpdateStrategy: unsupervised
   minSyncReplicas: 1
   maxSyncReplicas: 1
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: topology.kubernetes.io/zone
   postgresql:
     parameters:
-      max_connections: "300"
-      shared_buffers: "1GB"
-      wal_level: "replica"
-      archive_mode: "on"
+      max_connections: "400"
+      shared_buffers: "2GB"
+      effective_cache_size: "6GB"
       synchronous_commit: "on"
+      archive_timeout: "60s"
+      statement_timeout: "15000"
+      lock_timeout: "5000"
   storage:
-    size: 200Gi
+    size: 500Gi
     storageClass: gp3-encrypted
   backup:
-    retentionPolicy: "35d"
     barmanObjectStore:
       destinationPath: "s3://nusantara-finance-pg-backups/prod/"
+      s3Credentials:
+        inheritFromIAMRole: true
       wal:
         compression: gzip
-        encryption: AES256
+        encryption: aws:kms
       data:
         compression: gzip
-        encryption: AES256
+        encryption: aws:kms
+    retentionPolicy: "35d"
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
-  name: postgres-ha-daily-backup
+  name: postgres-ha-daily
   namespace: nusantara-finance
 spec:
   schedule: "0 0 2 * * *"
+  immediate: true
   backupOwnerReference: self
+  method: barmanObjectStore
   cluster:
     name: postgres-ha
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-ha
+  namespace: nusantara-finance
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: redis-ha
+  ports:
+    - name: redis-tls
+      port: 6379
+    - name: cluster-bus
+      port: 16379
 ---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: redis-ha
   namespace: nusantara-finance
-  labels:
-    app.kubernetes.io/name: redis-ha
 spec:
   serviceName: redis-ha
   replicas: 3
@@ -64,48 +87,108 @@ spec:
       labels:
         app.kubernetes.io/name: redis-ha
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: redis
-          image: redis:7-alpine
-          args: ["--appendonly", "yes", "--requirepass", "$(REDIS_PASSWORD)"]
-          env:
-            - name: REDIS_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: nusantara-api-secrets
-                  key: REDIS_PASSWORD
+          image: redis:7.4-alpine
+          command: ["redis-server", "/etc/redis/redis.conf"]
           ports:
             - containerPort: 6379
+              name: redis-tls
+            - containerPort: 16379
+              name: cluster-bus
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
+            - name: redis-config
+              mountPath: /etc/redis
+              readOnly: true
+            - name: redis-tls
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: redis-config
+          secret:
+            secretName: nusantara-redis-config
+        - name: redis-tls
+          secret:
+            secretName: nusantara-redis-tls
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp3-encrypted
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: nusantara-finance
+  labels:
+    strimzi.io/cluster: kafka-ha
+spec:
+  replicas: 3
+  roles:
+    - controller
+    - broker
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 200Gi
+        class: gp3-encrypted
+        deleteClaim: false
 ---
 apiVersion: kafka.strimzi.io/v1beta2
 kind: Kafka
 metadata:
   name: kafka-ha
   namespace: nusantara-finance
-  labels:
-    app.kubernetes.io/name: kafka-ha
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
 spec:
   kafka:
     version: 3.8.0
-    replicas: 3
     listeners:
       - name: tls
         port: 9092
         type: internal
         tls: true
+        authentication:
+          type: scram-sha-512
+    authorization:
+      type: simple
     config:
       offsets.topic.replication.factor: 3
       transaction.state.log.replication.factor: 3
       transaction.state.log.min.isr: 2
       default.replication.factor: 3
       min.insync.replicas: 2
-    storage:
-      type: persistent-claim
-      size: 100Gi
-      class: gp3-encrypted
   entityOperator:
     topicOperator: {}
     userOperator: {}

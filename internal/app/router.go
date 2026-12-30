@@ -19,21 +19,23 @@ import (
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/httpx"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/middleware"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/ratelimit"
+	"github.com/nusantara-finance/nusantara-finance/internal/riskcompliance"
 	"github.com/nusantara-finance/nusantara-finance/internal/txengine"
 )
 
 // Dependencies are the collaborators needed to construct the HTTP router.
 type Dependencies struct {
-	Config      config.Config
-	Logger      zerolog.Logger
-	Health      *health.Checker
-	RateLimiter ratelimit.Limiter
-	Identity    *identity.Service
-	Customer    *customer.Service
-	Financial   *financial.Service
-	TxEngine    *txengine.Engine
-	Payments    *payments.Service
-	Merchant    *merchant.Service
+	Config         config.Config
+	Logger         zerolog.Logger
+	Health         *health.Checker
+	RateLimiter    ratelimit.Limiter
+	Identity       *identity.Service
+	Customer       *customer.Service
+	Financial      *financial.Service
+	TxEngine       *txengine.Engine
+	Payments       *payments.Service
+	Merchant       *merchant.Service
+	RiskCompliance *riskcompliance.Service
 }
 
 // NewRouter builds the Gin engine and registers every Phase 1 route.
@@ -102,6 +104,9 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	}
 	if deps.Merchant != nil {
 		merchant.RegisterRoutes(router.Group("/api/v1"), deps.Merchant, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
+	}
+	if deps.RiskCompliance != nil {
+		riskcompliance.RegisterRoutes(router.Group("/api/v1"), deps.RiskCompliance, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
 	}
 
 	return router, nil

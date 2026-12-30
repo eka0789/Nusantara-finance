@@ -20,6 +20,7 @@ tags:
   - name: Transactions
   - name: Payments
   - name: Merchants
+  - name: RiskAndCompliance
   - name: Ledger
 paths:
   /api/v1/identity/register:
@@ -791,6 +792,87 @@ paths:
       summary: Resolve or waive a reconciliation exception
       responses:
         "200": {description: Exception resolved}
+  /api/v1/risk/rules:
+    get:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: listRiskRules
+      summary: List configured risk engine rules
+      responses:
+        "200": {description: Risk rules}
+  /api/v1/risk/evaluate:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: evaluateTransactionRisk
+      summary: Evaluate transaction risk (velocity, device, structuring, watchlist, advisory AI) and persist immutable decision
+      responses:
+        "201": {description: Immutable risk decision recorded}
+  /api/v1/risk/alerts/{alertID}/status:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: updateRiskAlertStatus
+      summary: Acknowledge, escalate, dismiss, or resolve a risk alert
+      responses:
+        "200": {description: Alert updated}
+  /api/v1/risk/cases/{caseID}/evidence:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: attachCaseEvidence
+      summary: Attach an immutable SHA-256-fingerprinted evidence record
+      responses:
+        "201": {description: Evidence attached}
+  /api/v1/risk/cases/{caseID}/propose:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: proposeRiskCaseOutcome
+      summary: Maker step to propose risk investigation case outcome
+      responses:
+        "200": {description: Outcome proposed}
+  /api/v1/risk/cases/{caseID}/approve:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: approveRiskCaseOutcome
+      summary: Checker step (maker != checker) to approve risk case outcome and optionally escalate to AML
+      responses:
+        "200": {description: Risk case decided}
+        "403": {description: Maker-checker conflict or forbidden}
+  /api/v1/compliance/aml-cases/{caseID}/propose:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: proposeAMLOutcome
+      summary: Maker step to propose AML screening outcome
+      responses:
+        "200": {description: AML outcome proposed}
+  /api/v1/compliance/aml-cases/{caseID}/approve:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: approveAMLOutcome
+      summary: Checker step to approve AML screening outcome
+      responses:
+        "200": {description: AML case decided}
+  /api/v1/compliance/sars:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: draftSAR
+      summary: Draft a Suspicious Activity Report bound to a versioned regulatory adapter
+      responses:
+        "201": {description: SAR drafted}
+  /api/v1/compliance/sars/{sarID}/approve-submit:
+    post:
+      tags: [RiskAndCompliance]
+      security: [{BearerAuth: []}]
+      operationId: approveAndSubmitSAR
+      summary: Maker-checker approve and submit a SAR through its versioned regulatory reporting adapter
+      responses:
+        "200": {description: SAR submitted}
 components:
   securitySchemes:
     BearerAuth:

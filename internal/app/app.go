@@ -21,23 +21,25 @@ import (
 	platformmigrations "github.com/nusantara-finance/nusantara-finance/internal/platform/migrations"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/ratelimit"
 	platformredis "github.com/nusantara-finance/nusantara-finance/internal/platform/redis"
+	"github.com/nusantara-finance/nusantara-finance/internal/riskcompliance"
 	"github.com/nusantara-finance/nusantara-finance/internal/txengine"
 )
 
 // App owns the process's infrastructure clients and HTTP handler.
 type App struct {
-	cfg       config.Config
-	log       zerolog.Logger
-	db        *database.DB
-	redis     *platformredis.Client
-	router    *gin.Engine
-	identity  *identity.Service
-	customer  *customer.Service
-	financial *financial.Service
-	txengine  *txengine.Engine
-	payments  *payments.Service
-	sandbox   *payments.SandboxProvider
-	merchant  *merchant.Service
+	cfg            config.Config
+	log            zerolog.Logger
+	db             *database.DB
+	redis          *platformredis.Client
+	router         *gin.Engine
+	identity       *identity.Service
+	customer       *customer.Service
+	financial      *financial.Service
+	txengine       *txengine.Engine
+	payments       *payments.Service
+	sandbox        *payments.SandboxProvider
+	merchant       *merchant.Service
+	riskCompliance *riskcompliance.Service
 
 	closeOnce sync.Once
 	closeErr  error
@@ -131,18 +133,29 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize merchant service: %w", err)
 	}
+	regAdapters := riskcompliance.NewRegulatoryAdapterRegistry()
+	if !cfg.App.IsProduction() {
+		_ = regAdapters.Register(riskcompliance.NewSandboxRegulatoryAdapter())
+	}
+	riskService, err := riskcompliance.NewService(db.Pool(), identityService, nil, regAdapters)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize risk & compliance service: %w", err)
+	}
 
 	router, err := NewRouter(Dependencies{
-		Config:      cfg,
-		Logger:      log,
-		Health:      checker,
-		RateLimiter: limiter,
-		Identity:    identityService,
-		Customer:    customerService,
-		Financial:   financialService,
-		TxEngine:    txEngine,
-		Payments:    paymentsService,
-		Merchant:    merchantService,
+		Config:         cfg,
+		Logger:         log,
+		Health:         checker,
+		RateLimiter:    limiter,
+		Identity:       identityService,
+		Customer:       customerService,
+		Financial:      financialService,
+		TxEngine:       txEngine,
+		Payments:       paymentsService,
+		Merchant:       merchantService,
+		RiskCompliance: riskService,
 	})
 	if err != nil {
 		_ = redisClient.Close()
@@ -151,18 +164,19 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 	}
 
 	return &App{
-		cfg:       cfg,
-		log:       log,
-		db:        db,
-		redis:     redisClient,
-		router:    router,
-		identity:  identityService,
-		customer:  customerService,
-		financial: financialService,
-		txengine:  txEngine,
-		payments:  paymentsService,
-		sandbox:   sandboxProvider,
-		merchant:  merchantService,
+		cfg:            cfg,
+		log:            log,
+		db:             db,
+		redis:          redisClient,
+		router:         router,
+		identity:       identityService,
+		customer:       customerService,
+		financial:      financialService,
+		txengine:       txEngine,
+		payments:       paymentsService,
+		sandbox:        sandboxProvider,
+		merchant:       merchantService,
+		riskCompliance: riskService,
 	}, nil
 }
 
@@ -202,6 +216,9 @@ func (a *App) SandboxProvider() *payments.SandboxProvider { return a.sandbox }
 
 // Merchant is exposed for integration tests and internal composition diagnostics.
 func (a *App) Merchant() *merchant.Service { return a.merchant }
+
+// RiskCompliance is exposed for integration tests and internal composition diagnostics.
+func (a *App) RiskCompliance() *riskcompliance.Service { return a.riskCompliance }
 
 // Close releases Redis and PostgreSQL resources. It is safe to call more than
 // once; the first close error is returned on every call.

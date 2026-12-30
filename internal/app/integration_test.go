@@ -58,7 +58,7 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	}
 	assertDedicatedTestDatabase(t, databaseURL)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
 	// Start from a clean test database. If an earlier run was interrupted in a
@@ -87,7 +87,7 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrations up: %v", err)
 	}
-	if up.Version != 7 || up.Dirty || !up.Changed {
+	if up.Version != 8 || up.Dirty || !up.Changed {
 		t.Fatalf("unexpected first migration state: %+v", up)
 	}
 	t.Cleanup(func() { rollbackTestDatabase(t, databaseURL) })
@@ -96,11 +96,11 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second migrations up: %v", err)
 	}
-	if again.Version != 7 || again.Dirty || again.Changed {
+	if again.Version != 8 || again.Dirty || again.Changed {
 		t.Fatalf("second up should be a no-op: %+v", again)
 	}
 	version, err := platformmigrations.Version(databaseURL)
-	if err != nil || version.Version != 7 || version.Dirty || version.Changed {
+	if err != nil || version.Version != 8 || version.Dirty || version.Changed {
 		t.Fatalf("unexpected version state: %+v err=%v", version, err)
 	}
 
@@ -838,6 +838,35 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if r := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/merchants/"+p7M.Data.ID+"/dashboard", nil,
 		map[string]string{"Authorization": "Bearer " + tokA}); r.StatusCode != http.StatusOK {
 		t.Fatalf("phase 7 dashboard status=%d body=%s", r.StatusCode, r.Body)
+	}
+
+	// Phase 8: Risk & Compliance HTTP E2E (list rules, evaluate high-risk transaction, attach evidence).
+	if r := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/risk/rules", nil,
+		map[string]string{"Authorization": "Bearer " + tokAdmin}); r.StatusCode != http.StatusOK {
+		t.Fatalf("phase 8 list rules status=%d body=%s", r.StatusCode, r.Body)
+	}
+	p8Eval := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/risk/evaluate",
+		map[string]any{
+			"eventType":            "DISBURSEMENT",
+			"userId":               finUserA.ID,
+			"transactionReference": "HTTP-RSK-" + uuid.NewString()[:8],
+			"amount":               300000000,
+			"currency":             "IDR",
+			"watchlistHit":         true,
+		},
+		map[string]string{"Authorization": "Bearer " + tokAdmin})
+	if p8Eval.StatusCode != http.StatusCreated {
+		t.Fatalf("phase 8 evaluate status=%d body=%s", p8Eval.StatusCode, p8Eval.Body)
+	}
+	var p8Dec struct {
+		Data struct {
+			FinalDecision string `json:"finalDecision"`
+			RiskCaseID    string `json:"riskCaseId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(p8Eval.Body), &p8Dec)
+	if p8Dec.Data.FinalDecision != "BLOCK" || p8Dec.Data.RiskCaseID == "" {
+		t.Fatalf("expected BLOCK + riskCaseId, got %s", p8Eval.Body)
 	}
 
 	// Losing PostgreSQL must make readiness fail but liveness stay healthy.

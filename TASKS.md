@@ -154,6 +154,14 @@ foundation, not production-ready.
 - [x] P7-04 Provider statement import & automated reconciliation engine detecting `DUPLICATE`, `MISSING_INTERNAL`, `MISSING_PROVIDER`, `DELAYED`, `AMOUNT_MISMATCH`, and `SETTLEMENT_MISMATCH` with exception resolution workflow
 - [x] P7-05 Automated anomaly & integration tests (`internal/merchant` 2.67s, `internal/app` 20.99s, all packages `ok` under `-race` against PostgreSQL 16 + Redis 7), plus `docs/MERCHANT_OPERATIONS.md` and `docs/openapi.yaml`
 
+## Phase 8: Risk and Compliance — Implemented & Verified
+
+- [x] P8-01 Migration `000008_risk_compliance.{up,down}.sql`: `risk.{risk_rules,risk_events,risk_decisions,alerts,risk_cases,case_evidence}` with DB immutability triggers (`risk_decisions_immutable`, `case_evidence_immutable`) and `CHECK (ai_bypass_blocked = true)`, `compliance.{screening_cases,suspicious_activity_reports}` with maker-checker `CHECK`, and RBAC permissions
+- [x] P8-02 Explainable deterministic risk rules engine (amount threshold, 1h count velocity, 24h volume velocity, structuring band, device trust, watchlist hit) + strictly policy-constrained `AdvisoryAIScorer` (`EnforceAIPolicyConstraint` blocks any AI score/action downgrade or authorization bypass)
+- [x] P8-03 Immutable risk decisions preserving all 7 mandatory fields (`decided_at`, `applied_rules`, `evidence_references`, `risk_score`, `reviewer_user_id`, `final_decision`, + append-only `audit.events` & `platform.outbox_events`)
+- [x] P8-04 Alert management, fraud investigation cases, SHA-256-fingerprinted immutable evidence, AML screening review, and maker-checker SAR submission via configurable versioned `RegulatoryReportAdapter` (`SANDBOX_REG_SAR@1.0.0`)
+- [x] P8-05 Unit, AI non-bypass, maker-checker, and HTTP E2E tests verified under `-race` against PostgreSQL 16 + Redis 7 (`internal/riskcompliance` 2.29s, `internal/app` 44.15s, all packages `ok`), plus `docs/RISK_AND_COMPLIANCE.md` and `docs/openapi.yaml`
+
 ## Phase 4: Payments and Merchants (planned)
 
 - [ ] Payment abstraction/provider interface and sandbox adapters

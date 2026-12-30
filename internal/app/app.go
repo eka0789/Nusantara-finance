@@ -13,6 +13,7 @@ import (
 	"github.com/nusantara-finance/nusantara-finance/internal/customer"
 	"github.com/nusantara-finance/nusantara-finance/internal/financial"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
+	"github.com/nusantara-finance/nusantara-finance/internal/payments"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/health"
@@ -33,6 +34,8 @@ type App struct {
 	customer  *customer.Service
 	financial *financial.Service
 	txengine  *txengine.Engine
+	payments  *payments.Service
+	sandbox   *payments.SandboxProvider
 
 	closeOnce sync.Once
 	closeErr  error
@@ -102,6 +105,24 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize transaction engine: %w", err)
 	}
+	paymentRegistry := payments.NewProviderRegistry()
+	var sandboxProvider *payments.SandboxProvider
+	if !cfg.App.IsProduction() {
+		// Sandbox mock provider is registered only in non-production environments.
+		// Production requires explicitly approved partner adapters and authorization.
+		sandboxProvider = payments.NewSandboxProvider("")
+		if err := paymentRegistry.Register(sandboxProvider); err != nil {
+			_ = redisClient.Close()
+			db.Close()
+			return nil, fmt.Errorf("register sandbox payment provider: %w", err)
+		}
+	}
+	paymentsService, err := payments.NewService(db.Pool(), identityService, paymentRegistry)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize payments service: %w", err)
+	}
 
 	router, err := NewRouter(Dependencies{
 		Config:      cfg,
@@ -112,6 +133,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		Customer:    customerService,
 		Financial:   financialService,
 		TxEngine:    txEngine,
+		Payments:    paymentsService,
 	})
 	if err != nil {
 		_ = redisClient.Close()
@@ -129,6 +151,8 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		customer:  customerService,
 		financial: financialService,
 		txengine:  txEngine,
+		payments:  paymentsService,
+		sandbox:   sandboxProvider,
 	}, nil
 }
 
@@ -159,6 +183,12 @@ func (a *App) Financial() *financial.Service { return a.financial }
 
 // TxEngine is exposed for integration tests and internal composition diagnostics.
 func (a *App) TxEngine() *txengine.Engine { return a.txengine }
+
+// Payments is exposed for integration tests and internal composition diagnostics.
+func (a *App) Payments() *payments.Service { return a.payments }
+
+// SandboxProvider is exposed for local/CI integration tests only (nil in production).
+func (a *App) SandboxProvider() *payments.SandboxProvider { return a.sandbox }
 
 // Close releases Redis and PostgreSQL resources. It is safe to call more than
 // once; the first close error is returned on every call.

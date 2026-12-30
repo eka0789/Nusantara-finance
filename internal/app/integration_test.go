@@ -26,6 +26,7 @@ import (
 
 	"github.com/nusantara-finance/nusantara-finance/internal/app"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
+	"github.com/nusantara-finance/nusantara-finance/internal/payments"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	platformmigrations "github.com/nusantara-finance/nusantara-finance/internal/platform/migrations"
 )
@@ -86,7 +87,7 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrations up: %v", err)
 	}
-	if up.Version != 5 || up.Dirty || !up.Changed {
+	if up.Version != 6 || up.Dirty || !up.Changed {
 		t.Fatalf("unexpected first migration state: %+v", up)
 	}
 	t.Cleanup(func() { rollbackTestDatabase(t, databaseURL) })
@@ -95,11 +96,11 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second migrations up: %v", err)
 	}
-	if again.Version != 5 || again.Dirty || again.Changed {
+	if again.Version != 6 || again.Dirty || again.Changed {
 		t.Fatalf("second up should be a no-op: %+v", again)
 	}
 	version, err := platformmigrations.Version(databaseURL)
-	if err != nil || version.Version != 5 || version.Dirty || version.Changed {
+	if err != nil || version.Version != 6 || version.Dirty || version.Changed {
 		t.Fatalf("unexpected version state: %+v err=%v", version, err)
 	}
 
@@ -750,6 +751,59 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 		map[string]string{"reason": "Dispute reversal"},
 		map[string]string{"Authorization": "Bearer " + tokAdmin, "Idempotency-Key": "p5-rev-" + uuid.NewString()}); r.StatusCode != http.StatusOK {
 		t.Fatalf("phase 5 reverse status=%d body=%s", r.StatusCode, r.Body)
+	}
+
+	// Phase 6: Payment & Partner Integration HTTP E2E (QR order + signed webhook + settlement).
+	p6QR := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/payments/qr",
+		map[string]any{
+			"walletId":      accA.Data.Wallets[0].ID,
+			"merchantLabel": "Warung Nusantara",
+			"amount":        45000,
+		},
+		map[string]string{"Authorization": "Bearer " + tokA, "Idempotency-Key": "p6-qr-" + uuid.NewString()})
+	if p6QR.StatusCode != http.StatusCreated {
+		t.Fatalf("phase 6 QR status=%d body=%s", p6QR.StatusCode, p6QR.Body)
+	}
+	var p6QRData struct {
+		Data struct {
+			ID                string `json:"id"`
+			ProviderReference string `json:"providerReference"`
+			QRPayload         string `json:"qrPayload"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(p6QR.Body), &p6QRData)
+	if p6QRData.Data.ProviderReference == "" || p6QRData.Data.QRPayload == "" {
+		t.Fatalf("unexpected QR response: %s", p6QR.Body)
+	}
+
+	// Signed sandbox webhook callback.
+	wbRaw, _ := json.Marshal(map[string]any{
+		"eventId":           "http-wb-" + uuid.NewString(),
+		"providerReference": p6QRData.Data.ProviderReference,
+		"eventType":         "PAYMENT_SUCCEEDED",
+		"amount":            45000,
+		"currency":          "IDR",
+	})
+	wbTS := fmt.Sprintf("%d", time.Now().UTC().Unix())
+	wbSig := payments.SignWebhook(application.SandboxProvider().WebhookSecret(), wbTS, wbRaw)
+	wbReq, _ := http.NewRequest(http.MethodPost, server.URL+"/api/v1/payments/webhooks/SANDBOX_MOCK", bytes.NewReader(wbRaw))
+	wbReq.Header.Set("Content-Type", "application/json")
+	wbReq.Header.Set("X-Timestamp", wbTS)
+	wbReq.Header.Set("X-Signature", wbSig)
+	wbResp, err := client.Do(wbReq)
+	if err != nil {
+		t.Fatalf("webhook request: %v", err)
+	}
+	wbResp.Body.Close()
+	if wbResp.StatusCode != http.StatusOK {
+		t.Fatalf("webhook status=%d", wbResp.StatusCode)
+	}
+
+	// Settlement batch run by admin.
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/payments/settlements/run",
+		map[string]string{"providerCode": "SANDBOX_MOCK", "currency": "IDR"},
+		map[string]string{"Authorization": "Bearer " + tokAdmin}); r.StatusCode != http.StatusOK {
+		t.Fatalf("settlement run status=%d body=%s", r.StatusCode, r.Body)
 	}
 
 	// Losing PostgreSQL must make readiness fail but liveness stay healthy.

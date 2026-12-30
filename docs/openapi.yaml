@@ -18,6 +18,7 @@ tags:
   - name: Wallets
   - name: Transfers
   - name: Transactions
+  - name: Payments
   - name: Ledger
 paths:
   /api/v1/identity/register:
@@ -594,6 +595,81 @@ paths:
       summary: Resolve an UNKNOWN transaction to FAILED
       responses:
         "200": {description: Transaction resolved to FAILED}
+  /api/v1/payments/webhooks/{providerCode}:
+    post:
+      tags: [Payments]
+      operationId: processPaymentWebhook
+      summary: Process signed partner payment webhook with timestamp validation and replay protection
+      responses:
+        "200": {description: Callback processed, duplicate, or dead-lettered}
+        "400": {description: Stale timestamp or invalid payload}
+        "401": {description: Invalid HMAC-SHA256 webhook signature}
+  /api/v1/payments/qr:
+    post:
+      tags: [Payments]
+      security: [{BearerAuth: []}]
+      operationId: createQRPayment
+      summary: Create an inbound QR payment order via QRPaymentProvider adapter
+      responses:
+        "201": {description: QR payment order created}
+  /api/v1/payments/virtual-accounts:
+    post:
+      tags: [Payments]
+      security: [{BearerAuth: []}]
+      operationId: createVirtualAccount
+      summary: Issue an inbound virtual account via VirtualAccountProvider adapter
+      responses:
+        "201": {description: Virtual account created}
+  /api/v1/payments/disbursements:
+    post:
+      tags: [Payments]
+      security: [{BearerAuth: []}]
+      operationId: createDisbursement
+      summary: Execute outbound disbursement with clearing debit, backoff retry, UNKNOWN handling, and compensation
+      responses:
+        "201": {description: Disbursement COMPLETED or COMPENSATED}
+        "202": {description: Disbursement timed out and parked in UNKNOWN for reconciliation}
+  /api/v1/payments/bills:
+    post:
+      tags: [Payments]
+      security: [{BearerAuth: []}]
+      operationId: createBillPayment
+      summary: Execute outbound bill payment via BankTransferProvider adapter
+      responses:
+        "201": {description: Bill payment COMPLETED or COMPENSATED}
+        "202": {description: Bill payment timed out and parked in UNKNOWN}
+  /api/v1/payments/orders/{orderID}:
+    get:
+      tags: [Payments]
+      security: [{BearerAuth: []}]
+      operationId: getPaymentOrder
+      summary: Retrieve payment order status and provider reference
+      responses:
+        "200": {description: Payment order details}
+  /api/v1/payments/orders/{orderID}/refund:
+    post:
+      tags: [Payments]
+      security: [{BearerAuth: []}]
+      operationId: refundPaymentOrder
+      summary: Refund a COMPLETED or SETTLED inbound payment order
+      responses:
+        "201": {description: Refund order posted}
+  /api/v1/payments/settlements/run:
+    post:
+      tags: [Payments]
+      security: [{BearerAuth: []}]
+      operationId: runSettlementBatch
+      summary: Batch-settle COMPLETED payment orders for a provider and currency
+      responses:
+        "200": {description: Settlement batch completed}
+  /api/v1/payments/reconciliation/run:
+    post:
+      tags: [Payments]
+      security: [{BearerAuth: []}]
+      operationId: runProviderReconciliation
+      summary: Reconcile internal payment orders against partner status and resolve UNKNOWN orders
+      responses:
+        "200": {description: Reconciliation run completed}
 components:
   securitySchemes:
     BearerAuth:

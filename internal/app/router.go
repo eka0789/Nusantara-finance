@@ -11,6 +11,7 @@ import (
 	"github.com/nusantara-finance/nusantara-finance/internal/customer"
 	"github.com/nusantara-finance/nusantara-finance/internal/financial"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
+	"github.com/nusantara-finance/nusantara-finance/internal/payments"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/buildinfo"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/health"
@@ -30,6 +31,7 @@ type Dependencies struct {
 	Customer    *customer.Service
 	Financial   *financial.Service
 	TxEngine    *txengine.Engine
+	Payments    *payments.Service
 }
 
 // NewRouter builds the Gin engine and registers every Phase 1 route.
@@ -92,6 +94,9 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	}
 	if deps.TxEngine != nil {
 		txengine.RegisterRoutes(router.Group("/api/v1"), deps.TxEngine, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
+	}
+	if deps.Payments != nil {
+		payments.RegisterRoutes(router.Group("/api/v1"), deps.Payments, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
 	}
 
 	return router, nil

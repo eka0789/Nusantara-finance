@@ -137,6 +137,15 @@ foundation, not production-ready.
 - [x] P5-07 Unit, integration, HTTP E2E, and concurrency tests verified under `-race` against PostgreSQL 16 + Redis 7 (`internal/txengine` 5.66s, `internal/app` 18.23s, `internal/financial` 17.73s, all packages `ok`, 0 failures, 0 races)
 - [x] P5-08 Documentation (`docs/TRANSACTION_ENGINE.md`) and OpenAPI specification (`docs/openapi.yaml`)
 
+## Phase 6: Payment and Partner Integration — Implemented & Verified
+
+- [x] P6-01 Migration `000006_payments_partners.{up,down}.sql`: `payments.payment_providers` (with `CHECK (environment = 'SANDBOX' OR production_approved = true)`), `payments.payment_orders`, `payments.qr_payments`, `payments.virtual_accounts`, `payments.provider_callbacks` (replay protection `UNIQUE (provider_code, event_id)`), `payments.dead_letter_events`, `settlement.settlement_batches`/`items`, `reconciliation.reconciliation_runs`/`items`, and RBAC permissions
+- [x] P6-02 Provider-independent interfaces (`PaymentProvider`, `QRPaymentProvider`, `VirtualAccountProvider`, `DisbursementProvider`, `BankTransferProvider`), typed adapters (`QRAdapter`, `VirtualAccountAdapter`, `DisbursementAdapter`, `BankTransferAdapter`), `ProviderRegistry` with production-approval safety guard, and exponential backoff retry (`RetryWithBackoff`)
+- [x] P6-03 Sandbox mock provider (`SandboxProvider`, `SANDBOX_MOCK`) registered only in non-production environments — zero fabricated bank, BI-FAST, QRIS, or gateway credentials
+- [x] P6-04 Signed webhooks (HMAC-SHA256 constant-time), timestamp validation (`±5m`), replay protection, idempotent terminal-state handling, and dead-letter queue
+- [x] P6-05 Outbound clearing (`SYS-1900-{CCY}`), `UNKNOWN` timeout state, compensation workflow (`COMPENSATED`), refund workflow (`REFUNDED`), settlement batching (`SETTLED`), and provider reconciliation resolving `UNKNOWN` orders
+- [x] P6-06 Sandbox integration tests (`internal/payments` 1.94s) and HTTP E2E tests (`internal/app` 19.78s) verified under `-race` against PostgreSQL 16 + Redis 7, plus documentation (`docs/PAYMENTS_INTEGRATION.md`) and OpenAPI (`docs/openapi.yaml`)
+
 ## Phase 4: Payments and Merchants (planned)
 
 - [ ] Payment abstraction/provider interface and sandbox adapters

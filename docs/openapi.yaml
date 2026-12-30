@@ -19,6 +19,7 @@ tags:
   - name: Transfers
   - name: Transactions
   - name: Payments
+  - name: Merchants
   - name: Ledger
 paths:
   /api/v1/identity/register:
@@ -670,6 +671,126 @@ paths:
       summary: Reconcile internal payment orders against partner status and resolve UNKNOWN orders
       responses:
         "200": {description: Reconciliation run completed}
+  /api/v1/merchants:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: onboardMerchant
+      summary: Onboard a merchant with isolated tenant, collection wallet (CoA 2300), and payout wallet (CoA 2100)
+      responses:
+        "201": {description: Merchant onboarded}
+  /api/v1/merchants/{merchantID}:
+    get:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: getMerchant
+      summary: Get merchant profile
+      responses:
+        "200": {description: Merchant profile}
+  /api/v1/merchants/{merchantID}/verify:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: verifyMerchant
+      summary: Approve or reject merchant business verification
+      responses:
+        "200": {description: Verification updated}
+  /api/v1/merchants/{merchantID}/users:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: addMerchantUser
+      summary: Add a scoped user to a merchant
+      responses:
+        "201": {description: Merchant user added}
+  /api/v1/merchants/{merchantID}/credentials:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: createMerchantAPICredential
+      summary: Issue hashed merchant API key (secret returned once)
+      responses:
+        "201": {description: API credential created}
+  /api/v1/merchants/{merchantID}/collections:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: collectMerchantPayment
+      summary: Collect merchant payment with MDR fee and double-entry ledger posting
+      responses:
+        "201": {description: Payment collected}
+  /api/v1/merchants/{merchantID}/transactions:
+    get:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: listMerchantTransactions
+      summary: List merchant collection transactions
+      responses:
+        "200": {description: Merchant transactions}
+  /api/v1/merchants/{merchantID}/dashboard:
+    get:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: getMerchantDashboard
+      summary: Get merchant dashboard with live ledger-projected balances and volume stats
+      responses:
+        "200": {description: Merchant dashboard}
+  /api/v1/merchants/{merchantID}/settlement-schedule:
+    put:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: updateSettlementSchedule
+      summary: Configure merchant settlement cadence, fees, and minimum payout
+      responses:
+        "200": {description: Settlement schedule updated}
+  /api/v1/merchants/{merchantID}/settlements:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: createMerchantSettlementBatch
+      summary: Create a PENDING_APPROVAL merchant settlement batch with immutable MSTL reference
+      responses:
+        "201": {description: Settlement batch created}
+    get:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: listMerchantSettlements
+      summary: List merchant settlement history
+      responses:
+        "200": {description: Settlement batches}
+  /api/v1/settlements/{batchID}/approve:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: approveMerchantSettlementBatch
+      summary: Maker-checker approve a merchant settlement batch
+      responses:
+        "200": {description: Settlement batch approved}
+        "403": {description: Maker-checker conflict or forbidden}
+  /api/v1/settlements/{batchID}/execute:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: executeMerchantSettlementBatch
+      summary: Reconcile batch against posted ledger entries and execute settlement payout journal
+      responses:
+        "200": {description: Settlement batch executed}
+  /api/v1/reconciliation/statements:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: importAndReconcileStatement
+      summary: Import provider statement and detect duplicates, missing, delayed, and mismatched transactions
+      responses:
+        "201": {description: Statement reconciliation report generated}
+  /api/v1/reconciliation/exceptions/{exceptionID}/resolve:
+    post:
+      tags: [Merchants]
+      security: [{BearerAuth: []}]
+      operationId: resolveReconciliationException
+      summary: Resolve or waive a reconciliation exception
+      responses:
+        "200": {description: Exception resolved}
 components:
   securitySchemes:
     BearerAuth:

@@ -87,7 +87,7 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrations up: %v", err)
 	}
-	if up.Version != 6 || up.Dirty || !up.Changed {
+	if up.Version != 7 || up.Dirty || !up.Changed {
 		t.Fatalf("unexpected first migration state: %+v", up)
 	}
 	t.Cleanup(func() { rollbackTestDatabase(t, databaseURL) })
@@ -96,11 +96,11 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second migrations up: %v", err)
 	}
-	if again.Version != 6 || again.Dirty || again.Changed {
+	if again.Version != 7 || again.Dirty || again.Changed {
 		t.Fatalf("second up should be a no-op: %+v", again)
 	}
 	version, err := platformmigrations.Version(databaseURL)
-	if err != nil || version.Version != 6 || version.Dirty || version.Changed {
+	if err != nil || version.Version != 7 || version.Dirty || version.Changed {
 		t.Fatalf("unexpected version state: %+v err=%v", version, err)
 	}
 
@@ -804,6 +804,40 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 		map[string]string{"providerCode": "SANDBOX_MOCK", "currency": "IDR"},
 		map[string]string{"Authorization": "Bearer " + tokAdmin}); r.StatusCode != http.StatusOK {
 		t.Fatalf("settlement run status=%d body=%s", r.StatusCode, r.Body)
+	}
+
+	// Phase 7: Merchant Operations HTTP E2E (onboard, verify, collect, dashboard, maker-checker settlement).
+	p7Onboard := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/merchants",
+		map[string]any{
+			"businessName": "PT Nusantara Retail",
+			"businessType": "PT",
+			"taxId":        "99.888.777.6-555.000",
+			"currency":     "IDR",
+			"feeBps":       100,
+		},
+		map[string]string{"Authorization": "Bearer " + tokA})
+	if p7Onboard.StatusCode != http.StatusCreated {
+		t.Fatalf("phase 7 onboard status=%d body=%s", p7Onboard.StatusCode, p7Onboard.Body)
+	}
+	var p7M struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(p7Onboard.Body), &p7M)
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/merchants/"+p7M.Data.ID+"/verify",
+		map[string]string{"decision": "VERIFIED", "reason": "Verified in integration test"},
+		map[string]string{"Authorization": "Bearer " + tokAdmin}); r.StatusCode != http.StatusOK {
+		t.Fatalf("phase 7 verify status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodPost, server.URL+"/api/v1/merchants/"+p7M.Data.ID+"/collections",
+		map[string]any{"providerReference": "HTTP-MTX-" + uuid.NewString()[:8], "grossAmount": 100000, "description": "Retail sale"},
+		map[string]string{"Authorization": "Bearer " + tokA, "Idempotency-Key": "p7-col-" + uuid.NewString()}); r.StatusCode != http.StatusCreated {
+		t.Fatalf("phase 7 collect status=%d body=%s", r.StatusCode, r.Body)
+	}
+	if r := doJSONRequest(t, client, http.MethodGet, server.URL+"/api/v1/merchants/"+p7M.Data.ID+"/dashboard", nil,
+		map[string]string{"Authorization": "Bearer " + tokA}); r.StatusCode != http.StatusOK {
+		t.Fatalf("phase 7 dashboard status=%d body=%s", r.StatusCode, r.Body)
 	}
 
 	// Losing PostgreSQL must make readiness fail but liveness stay healthy.

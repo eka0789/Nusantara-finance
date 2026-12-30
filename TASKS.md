@@ -146,6 +146,14 @@ foundation, not production-ready.
 - [x] P6-05 Outbound clearing (`SYS-1900-{CCY}`), `UNKNOWN` timeout state, compensation workflow (`COMPENSATED`), refund workflow (`REFUNDED`), settlement batching (`SETTLED`), and provider reconciliation resolving `UNKNOWN` orders
 - [x] P6-06 Sandbox integration tests (`internal/payments` 1.94s) and HTTP E2E tests (`internal/app` 19.78s) verified under `-race` against PostgreSQL 16 + Redis 7, plus documentation (`docs/PAYMENTS_INTEGRATION.md`) and OpenAPI (`docs/openapi.yaml`)
 
+## Phase 7: Merchant Operations, Settlement, and Statement Reconciliation — Implemented & Verified
+
+- [x] P7-01 Migration `000007_merchant_operations.{up,down}.sql`: `merchants.{merchants,merchant_users,api_credentials,merchant_transactions}`, `settlement.{settlement_schedules,merchant_settlement_batches,merchant_settlement_items}` with immutable reference & executed-batch DB trigger + maker-checker `CHECK`, `reconciliation.{provider_statements,provider_statement_lines,statement_reports,exceptions}`, and RBAC permissions
+- [x] P7-02 Merchant onboarding (tenant isolation, CoA `2300` collection wallet + CoA `2100` settlement wallet), business verification gate, merchant users, SHA-256 hashed API credentials, MDR fee payment collection, and live ledger-backed dashboard
+- [x] P7-03 Settlement schedules, immutable `MSTL-...` batch creation, maker-checker approval, and ledger-reconciled execution verifying every batch item directly against posted `ledger.journal_entries`
+- [x] P7-04 Provider statement import & automated reconciliation engine detecting `DUPLICATE`, `MISSING_INTERNAL`, `MISSING_PROVIDER`, `DELAYED`, `AMOUNT_MISMATCH`, and `SETTLEMENT_MISMATCH` with exception resolution workflow
+- [x] P7-05 Automated anomaly & integration tests (`internal/merchant` 2.67s, `internal/app` 20.99s, all packages `ok` under `-race` against PostgreSQL 16 + Redis 7), plus `docs/MERCHANT_OPERATIONS.md` and `docs/openapi.yaml`
+
 ## Phase 4: Payments and Merchants (planned)
 
 - [ ] Payment abstraction/provider interface and sandbox adapters

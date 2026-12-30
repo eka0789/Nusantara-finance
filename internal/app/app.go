@@ -13,6 +13,7 @@ import (
 	"github.com/nusantara-finance/nusantara-finance/internal/customer"
 	"github.com/nusantara-finance/nusantara-finance/internal/financial"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
+	"github.com/nusantara-finance/nusantara-finance/internal/merchant"
 	"github.com/nusantara-finance/nusantara-finance/internal/payments"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
@@ -36,6 +37,7 @@ type App struct {
 	txengine  *txengine.Engine
 	payments  *payments.Service
 	sandbox   *payments.SandboxProvider
+	merchant  *merchant.Service
 
 	closeOnce sync.Once
 	closeErr  error
@@ -123,6 +125,12 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize payments service: %w", err)
 	}
+	merchantService, err := merchant.NewService(db.Pool(), identityService)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize merchant service: %w", err)
+	}
 
 	router, err := NewRouter(Dependencies{
 		Config:      cfg,
@@ -134,6 +142,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		Financial:   financialService,
 		TxEngine:    txEngine,
 		Payments:    paymentsService,
+		Merchant:    merchantService,
 	})
 	if err != nil {
 		_ = redisClient.Close()
@@ -153,6 +162,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		txengine:  txEngine,
 		payments:  paymentsService,
 		sandbox:   sandboxProvider,
+		merchant:  merchantService,
 	}, nil
 }
 
@@ -189,6 +199,9 @@ func (a *App) Payments() *payments.Service { return a.payments }
 
 // SandboxProvider is exposed for local/CI integration tests only (nil in production).
 func (a *App) SandboxProvider() *payments.SandboxProvider { return a.sandbox }
+
+// Merchant is exposed for integration tests and internal composition diagnostics.
+func (a *App) Merchant() *merchant.Service { return a.merchant }
 
 // Close releases Redis and PostgreSQL resources. It is safe to call more than
 // once; the first close error is returned on every call.

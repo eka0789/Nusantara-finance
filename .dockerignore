@@ -12,3 +12,9 @@ coverage*
 *.log
 *.md
 docs
+**/node_modules
+**/.next
+**/out
+mobile
+**/.dart_tool
+**/build

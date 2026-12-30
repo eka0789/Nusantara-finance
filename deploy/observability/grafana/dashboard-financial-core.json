@@ -1,0 +1,13 @@
+{
+  "title": "Nusantara Finance — Financial Core & SLO Overview",
+  "uid": "nusantara-financial-core-slo",
+  "schemaVersion": 39,
+  "panels": [
+    { "id": 1, "type": "stat", "title": "API Availability (Target 99.95%)", "targets": [{ "expr": "1 - (sum(rate(http_requests_total{status=~\"5..\"}[30d])) / sum(rate(http_requests_total[30d])))" }] },
+    { "id": 2, "type": "timeseries", "title": "API Latency p50 / p95 / p99", "targets": [{ "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))" }] },
+    { "id": 3, "type": "timeseries", "title": "Ledger Posting Latency p99", "targets": [{ "expr": "histogram_quantile(0.99, sum(rate(ledger_journal_post_duration_seconds_bucket[5m])) by (le))" }] },
+    { "id": 4, "type": "stat", "title": "Outbox Queue Lag (Pending)", "targets": [{ "expr": "nusantara_outbox_pending_events" }] },
+    { "id": 5, "type": "stat", "title": "PostgreSQL Active Connections", "targets": [{ "expr": "pg_stat_database_numbackends{datname=\"nusantara_finance\"}" }] },
+    { "id": 6, "type": "stat", "title": "Ledger Invariant Breaks (Must be 0)", "targets": [{ "expr": "nusantara_ledger_reconciliation_breaks" }] }
+  ]
+}

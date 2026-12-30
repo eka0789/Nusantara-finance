@@ -1,0 +1,9 @@
+replicaCount: 2
+env:
+  APP_ENV: staging
+  LOG_LEVEL: debug
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 8
+pdb:
+  minAvailable: 1

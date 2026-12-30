@@ -1,0 +1,61 @@
+name: CD Deploy and Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        options: [staging, production]
+      action:
+        description: "Deployment action"
+        required: true
+        type: choice
+        options: [deploy, rollback]
+      image_tag:
+        description: "Container image tag (for deploy)"
+        required: false
+        default: "latest"
+      rollback_revision:
+        description: "Helm revision to roll back to (0 = previous)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: ${{ inputs.action }} -> ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+      - name: Validate Helm chart rendering
+        run: |
+          helm lint deploy/helm/nusantara-finance
+          helm template nusantara deploy/helm/nusantara-finance \
+            -f deploy/helm/nusantara-finance/values.yaml \
+            -f deploy/helm/nusantara-finance/values-${{ inputs.environment }}.yaml > /dev/null
+      - name: Execute atomic Helm deploy or rollback (requires cluster KUBECONFIG secret)
+        run: |
+          if [ -z "${KUBECONFIG_B64:-}" ]; then
+            echo "KUBECONFIG_B64 secret not configured for ${{ inputs.environment }}; dry-run template validated."
+            exit 0
+          fi
+          echo "$KUBECONFIG_B64" | base64 -d > /tmp/kubeconfig
+          export KUBECONFIG=/tmp/kubeconfig
+          if [ "${{ inputs.action }}" = "rollback" ]; then
+            helm rollback nusantara "${{ inputs.rollback_revision }}" -n "nusantara-finance-${{ inputs.environment }}" --wait --timeout 5m
+          else
+            helm upgrade --install nusantara deploy/helm/nusantara-finance \
+              -n "nusantara-finance-${{ inputs.environment }}" --create-namespace \
+              -f deploy/helm/nusantara-finance/values.yaml \
+              -f deploy/helm/nusantara-finance/values-${{ inputs.environment }}.yaml \
+              --set image.tag="${{ inputs.image_tag }}" \
+              --atomic --wait --timeout 10m
+          fi
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_B64 }}

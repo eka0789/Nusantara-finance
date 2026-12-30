@@ -1,0 +1,9 @@
+replicaCount: 3
+env:
+  APP_ENV: production
+  LOG_LEVEL: info
+autoscaling:
+  minReplicas: 3
+  maxReplicas: 30
+pdb:
+  minAvailable: 2

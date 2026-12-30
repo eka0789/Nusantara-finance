@@ -1,0 +1,6 @@
+apiVersion: v2
+name: nusantara-finance
+description: Production Helm chart for Nusantara Finance API, pre-upgrade migration hook, HPA, PDB, and NetworkPolicies
+type: application
+version: 0.11.0
+appVersion: "0.11.0"

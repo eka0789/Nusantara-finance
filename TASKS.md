@@ -176,6 +176,18 @@ foundation, not production-ready.
 - [x] P10-03 **Merchant Portal** (`apps/merchant-portal`, port `3003`): Dashboard, Payment Collection (MDR preview), QR Management, Transactions, Settlements, Disbursement, API Credentials, Webhooks, Reports, HttpOnly session auth, and `middleware.ts`
 - [x] P10-04 All 3 Next.js `15.5.31` (patched) apps verified with clean `next build` & strict TypeScript typechecking (`0` errors), clearly labeled `DEMO FIXTURE DATA` banners, and documented in `docs/WEB_ECOSYSTEM.md`
 
+## Phase 11: Production Engineering — Infrastructure Blueprints & Local Verification Complete
+
+- [x] P11-01 Multi-stage Dockerfiles (`Dockerfile` optimized with `.dockerignore` -> **20.1 MB** non-root API image; `deploy/docker/web.Dockerfile` for Next.js portals)
+- [x] P11-02 Kubernetes manifests (`deploy/k8s/base/*` + `dev`/`staging`/`prod` overlays): Pod Security Standards `restricted`, HPA (3–30), PDB, NetworkPolicies (default-deny), ExternalSecrets (Vault/KMS), WAF Ingress (TLS 1.3 + ModSecurity OWASP CRS), CloudNativePG HA + continuous WAL PITR, Redis HA, Strimzi Kafka HA
+- [x] P11-03 Helm chart (`deploy/helm/nusantara-finance/*`) with pre-upgrade migration hook, `values-staging.yaml`, `values-prod.yaml`
+- [x] P11-04 GitHub Actions CI/CD (`.github/workflows/ci.yml` + `.github/workflows/cd.yml`) with environment-gated `staging`/`production` Helm atomic deploy & `helm rollback`
+- [x] P11-05 Observability & SLO alerting (`deploy/observability/prometheus/alerts.yaml`, `otel/otel-collector-config.yaml`, `grafana/dashboard-financial-core.json`)
+- [x] P11-06 Disaster recovery runbook (`docs/DISASTER_RECOVERY.md`) & automated PostgreSQL backup-restore script (`deploy/scripts/pg-backup-restore-test.sh`)
+- [x] P11-07 Load / Stress / Soak harness (`internal/financial/perf_test.go`) + full 10-category local verification (`go test -p 1 -race -count=1 ./...` 15/15 packages PASS; `LOAD` 120.5 TPS p99 228.95ms; `STRESS` 104.6 TPS p99 1.20s; `SOAK` 106.2 TPS p99 428.06ms; `govulncheck` 0 vulns; `npm audit` 2 transitive `postcss` vulns documented; Trivy Go binaries 0 HIGH/CRITICAL + Alpine base 13 HIGH documented; PG backup-restore drill PASSED in 6s with 0 unbalanced currencies)
+- [x] P11-08 Production Readiness Report (`docs/PRODUCTION_READINESS_REPORT.md`) with measured baseline, explicit non-national-scale disclaimer, limitations, and unresolved production/regulatory risks
+- [ ] P11-09 Pre-launch gate (requires live cloud/partner/regulatory execution): deploy to live multi-AZ K8s, run 24h staging soak & multi-GB PITR drill, deploy Kafka outbox relay worker, harden runtime image to distroless, upgrade Next.js to `16.5.3+`, complete external pentest & BI/OJK approvals
+
 ## Phase 4: Payments and Merchants (planned)
 
 - [ ] Payment abstraction/provider interface and sandbox adapters

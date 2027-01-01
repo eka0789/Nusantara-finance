@@ -29,6 +29,10 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: observability
+        # Hasura auth hook, Actions and Event Trigger webhooks.
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nusantara-hasura
       ports:
         - protocol: TCP
           port: 8080
@@ -128,6 +132,10 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: nusantara-migrate
+        # Hasura reads tracked tables and stores its catalog in this database.
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nusantara-hasura
         - podSelector:
             matchLabels:
               cnpg.io/cluster: postgres-ha
@@ -246,6 +254,60 @@ spec:
           port: 9092
         - protocol: TCP
           port: 9093
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nusantara-hasura-policy
+  namespace: nusantara-finance
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nusantara-hasura
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # GraphQL is reachable only through the WAF ingress namespace (and the
+    # observability namespace for health scraping); never from the internet.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-waf
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: postgres-ha
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Auth hook, Actions and Event Trigger webhooks.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nusantara-api
+      ports:
+        - protocol: TCP
+          port: 8080
     - to:
         - namespaceSelector:
             matchLabels:

@@ -1,0 +1,37 @@
+table:
+  schema: identity
+  name: permissions
+select_permissions:
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - code
+        - description
+        - resource_type
+        - action
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - code
+        - description
+        - resource_type
+        - action
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - code
+        - description
+        - resource_type
+        - action
+        - created_at
+      filter: {}
+      allow_aggregations: false

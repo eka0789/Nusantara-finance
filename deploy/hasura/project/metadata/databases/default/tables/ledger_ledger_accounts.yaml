@@ -1,0 +1,186 @@
+table:
+  schema: ledger
+  name: ledger_accounts
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - code
+        - chart_account_code
+        - name
+        - currency
+        - normal_balance
+        - owner_user_id
+        - tenant_id
+        - is_system
+        - allow_negative
+        - status
+        - created_at
+        - updated_at
+      filter:
+        owner_user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - code
+        - chart_account_code
+        - name
+        - currency
+        - normal_balance
+        - owner_user_id
+        - tenant_id
+        - is_system
+        - allow_negative
+        - status
+        - created_at
+        - updated_at
+      filter:
+        owner_user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - code
+        - chart_account_code
+        - name
+        - currency
+        - normal_balance
+        - owner_user_id
+        - tenant_id
+        - is_system
+        - allow_negative
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - code
+        - chart_account_code
+        - name
+        - currency
+        - normal_balance
+        - owner_user_id
+        - tenant_id
+        - is_system
+        - allow_negative
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - code
+        - chart_account_code
+        - name
+        - currency
+        - normal_balance
+        - owner_user_id
+        - tenant_id
+        - is_system
+        - allow_negative
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - code
+        - chart_account_code
+        - name
+        - currency
+        - normal_balance
+        - owner_user_id
+        - tenant_id
+        - is_system
+        - allow_negative
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - code
+        - chart_account_code
+        - name
+        - currency
+        - normal_balance
+        - owner_user_id
+        - tenant_id
+        - is_system
+        - allow_negative
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - code
+        - chart_account_code
+        - name
+        - currency
+        - normal_balance
+        - owner_user_id
+        - tenant_id
+        - is_system
+        - allow_negative
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: entries
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_entries
+        column_mapping:
+          id: ledger_account_id
+  - name: balance_projections
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: balance_projections
+        column_mapping:
+          id: ledger_account_id
+object_relationships:
+  - name: chart_account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: chart_of_accounts
+        column_mapping:
+          chart_account_code: code
+  - name: currency_ref
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: currencies
+        column_mapping:
+          currency: code

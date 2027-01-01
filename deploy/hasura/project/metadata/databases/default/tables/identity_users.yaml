@@ -1,0 +1,392 @@
+table:
+  schema: identity
+  name: users
+select_permissions:
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - tenant_id
+        - email
+        - status
+        - failed_login_count
+        - locked_until
+        - password_changed_at
+        - mfa_enabled
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - tenant_id
+        - email
+        - status
+        - failed_login_count
+        - locked_until
+        - password_changed_at
+        - mfa_enabled
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - tenant_id
+        - email
+        - status
+        - mfa_enabled
+        - locked_until
+        - password_changed_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - tenant_id
+        - email
+        - status
+        - mfa_enabled
+        - created_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: accounts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: accounts
+        column_mapping:
+          id: owner_user_id
+  - name: wallets
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          id: owner_user_id
+  - name: profile
+    using:
+      manual_configuration:
+        remote_table:
+          schema: customers
+          name: profiles
+        column_mapping:
+          id: user_id
+  - name: user_roles
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: user_roles
+        column_mapping:
+          id: user_id
+  - name: sessions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: sessions
+        column_mapping:
+          id: user_id
+  - name: initiated_transactions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transactions
+        column_mapping:
+          id: initiated_by
+  - name: authorized_transactions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transactions
+        column_mapping:
+          id: authorized_by
+  - name: transaction_state_changes
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transaction_state_history
+        column_mapping:
+          id: actor_user_id
+  - name: initiated_transfers
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transfers
+        column_mapping:
+          id: initiated_by
+  - name: owned_merchants
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchants
+        column_mapping:
+          id: owner_user_id
+  - name: verified_merchants
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchants
+        column_mapping:
+          id: verified_by
+  - name: merchant_memberships
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchant_users
+        column_mapping:
+          id: user_id
+  - name: maker_settlement_batches
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: merchant_settlement_batches
+        column_mapping:
+          id: maker_user_id
+  - name: checker_settlement_batches
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: merchant_settlement_batches
+        column_mapping:
+          id: checker_user_id
+  - name: created_settlement_batches
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: settlement_batches
+        column_mapping:
+          id: created_by
+  - name: updated_settlement_schedules
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: settlement_schedules
+        column_mapping:
+          id: updated_by
+  - name: initiated_payment_orders
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          id: initiated_by
+  - name: resolved_reconciliation_exceptions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: exceptions
+        column_mapping:
+          id: resolved_by
+  - name: imported_provider_statements
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: provider_statements
+        column_mapping:
+          id: imported_by
+  - name: triggered_reconciliation_runs
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: reconciliation_runs
+        column_mapping:
+          id: triggered_by
+  - name: generated_statement_reports
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: statement_reports
+        column_mapping:
+          id: generated_by
+  - name: alerts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: alerts
+        column_mapping:
+          id: user_id
+  - name: assigned_alerts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: alerts
+        column_mapping:
+          id: assigned_to
+  - name: resolved_alerts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: alerts
+        column_mapping:
+          id: resolved_by
+  - name: risk_cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_cases
+        column_mapping:
+          id: user_id
+  - name: maker_risk_cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_cases
+        column_mapping:
+          id: maker_user_id
+  - name: checker_risk_cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_cases
+        column_mapping:
+          id: checker_user_id
+  - name: risk_decisions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_decisions
+        column_mapping:
+          id: user_id
+  - name: reviewed_risk_decisions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_decisions
+        column_mapping:
+          id: reviewer_user_id
+  - name: risk_events
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_events
+        column_mapping:
+          id: user_id
+  - name: updated_risk_rules
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_rules
+        column_mapping:
+          id: updated_by
+  - name: screening_cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: screening_cases
+        column_mapping:
+          id: user_id
+  - name: maker_screening_cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: screening_cases
+        column_mapping:
+          id: maker_user_id
+  - name: checker_screening_cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: screening_cases
+        column_mapping:
+          id: checker_user_id
+  - name: suspicious_activity_reports
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: suspicious_activity_reports
+        column_mapping:
+          id: user_id
+  - name: maker_sar_reports
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: suspicious_activity_reports
+        column_mapping:
+          id: maker_user_id
+  - name: checker_sar_reports
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: suspicious_activity_reports
+        column_mapping:
+          id: checker_user_id
+  - name: maker_approvals
+    using:
+      manual_configuration:
+        remote_table:
+          schema: administration
+          name: approvals
+        column_mapping:
+          id: maker_user_id
+  - name: checker_approvals
+    using:
+      manual_configuration:
+        remote_table:
+          schema: administration
+          name: approvals
+        column_mapping:
+          id: checker_user_id
+  - name: audit_events
+    using:
+      manual_configuration:
+        remote_table:
+          schema: audit
+          name: events
+        column_mapping:
+          id: actor_user_id
+object_relationships:
+  - name: tenant
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: tenants
+        column_mapping:
+          tenant_id: id

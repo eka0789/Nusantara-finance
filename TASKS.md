@@ -189,6 +189,7 @@ foundation, not production-ready.
 - [x] P11-09a **Distroless runtime image** (Phase 12): `gcr.io/distroless/static-debian12:nonroot`, 28.8 MB, UID/GID 65532, no shell, binary `healthcheck` subcommand, native preStop sleep hook, Compose/K8s/Helm aligned
 - [x] P11-09b **Kafka outbox relay worker** (Phase 12): `cmd/outbox-relay` + `internal/eventing` idempotent franz-go producer keyed by aggregate ID, TLS + SCRAM-SHA-256/512, retry/FAILED bookkeeping preserved, kfake integration tests, K8s/Helm/Compose manifests
 - [x] P11-09c **Next.js upgrade to `16.5.3`** (Phase 12): all three portals on Next.js 16.5.3 + React 19, `middleware.ts` → `proxy.ts`, ESLint 9 flat config replacing removed `next lint`; lint/typecheck/build pass, `npm audit` 0 vulnerabilities
+- [x] **Hasura GraphQL layer** (Phase 13): self-hosted Hasura `v2.51.11` with metadata format v3, webhook auth to the Go API (live session check, least-privilege default role, server-validated `X-Hasura-Role`), 58 SELECT-only tracked tables / 403 role permissions with sensitive columns hidden, 12 Actions routed to Go domain services, outbox Event Trigger with idempotent receipts (`migrations/000009_hasura_bridge`), `deploy/hasura` generator + apply job, Compose `hasura` profile, K8s/Helm Deployments/Jobs/NetworkPolicies/ExternalSecret keys, smoke test (29/29) and CI validation ([docs/HASURA.md](docs/HASURA.md))
 - [ ] P11-09d **External pre-launch gate (BLOCKED — requires live cloud/partner/regulatory execution):** deploy to live multi-AZ K8s, run 24h staging soak & multi-GB PITR drill, complete external pentest, partner contracts & BI/OJK/PPATK approvals. Engineering-side prerequisites are delivered (a–c); these steps cannot be executed on this workstation and are not claimed as done.
 
 ## Phase 12 verification log (2027-01-01)
@@ -204,6 +205,12 @@ foundation, not production-ready.
 | Supply chain | `npm audit --audit-level=high` | 0 vulnerabilities in all three portals |
 | Kubernetes manifests | `kubeconform -strict -ignore-missing-schemas deploy/k8s/base` | 22 resources / 9 files: 16 valid, 0 invalid, 0 errors, 6 skipped (operator CRDs without built-in schemas) |
 | Helm chart | `helm lint` + `helm template` (alpine/helm 3.16.3) | 1 chart linted, 0 failed; relay Deployment rendered alongside API/Job/Service/HPA/PDB |
+| Hasura metadata generator | `node deploy/hasura/generate.mjs --check` (Node 26.13.1) | 69 files up to date: 58 tracked tables, 403 SELECT permissions, 12 Actions, 1 Event Trigger |
+| Hasura live stack | `docker compose --profile hasura up -d --build --wait`, `metadata ic list` | `hasura` healthy on `127.0.0.1:18081`; `hasura-metadata` exited 0; metadata consistent (no inconsistent objects) |
+| Hasura smoke test | `node deploy/hasura/smoke-test.mjs` against live Compose stack | 29/29 checks passed: auth hook, anonymous denial, row isolation, column/table denials, role switching/denial, Actions + error codes, Event Trigger receipt + idempotency, webhook secret separation |
+| Hasura Go bridge tests | `go test ./internal/hasura/...` and full `-race` suite incl. `TestIntegrationHasuraBridge` | PASS; 0 races |
+| Kubernetes manifests (with Hasura) | `kubeconform -strict -ignore-missing-schemas deploy/k8s/base` (kubeconform v0.6.7) | 28 resources / 10 files: 21 valid, 0 invalid, 0 errors, 7 skipped (operator CRDs without built-in schemas); includes Hasura ConfigMap/Deployment/Service/Job and NetworkPolicies |
+| Helm chart (with Hasura) | `helm lint` + `helm template` (alpine/helm 3.16.3), rendered output checked by kubeconform v0.6.7 | 1 chart linted, 0 failed; 11 rendered resources, 11 valid, 0 invalid, 0 errors, 0 skipped (Hasura ConfigMap/Deployment/Service/PDB + metadata apply Job alongside API/relay) |
 
 ## Historical roadmap checklists — reconciled 2027-01-01
 

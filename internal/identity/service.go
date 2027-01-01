@@ -260,12 +260,29 @@ func (s *Service) ValidatePrincipal(ctx context.Context, raw string) (Principal,
 	if err != nil {
 		return Principal{}, ErrInvalidToken
 	}
-	var ok bool
-	err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM identity.sessions s JOIN identity.users u ON u.id=s.user_id WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.revoked_at IS NULL AND s.expires_at>now() AND u.status='active')`, p.SessionID, p.UserID).Scan(&ok)
+	ok, err := s.SessionActive(ctx, p.UserID, p.SessionID)
 	if err != nil || !ok {
 		return Principal{}, ErrInvalidToken
 	}
 	return p, nil
+}
+
+// SessionActive reports whether a server-side session is still live for an
+// active user. It lets transports that receive only verified session variables
+// (such as the Hasura Action webhook) re-check revocation on every call.
+func (s *Service) SessionActive(ctx context.Context, userID, sessionID string) (bool, error) {
+	if _, err := uuid.Parse(userID); err != nil {
+		return false, nil
+	}
+	if _, err := uuid.Parse(sessionID); err != nil {
+		return false, nil
+	}
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM identity.sessions s JOIN identity.users u ON u.id=s.user_id WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.revoked_at IS NULL AND s.expires_at>now() AND u.status='active')`, sessionID, userID).Scan(&ok)
+	if err != nil {
+		return false, err
+	}
+	return ok, nil
 }
 
 func (s *Service) RevokeSession(ctx context.Context, p Principal, sessionID string) error {

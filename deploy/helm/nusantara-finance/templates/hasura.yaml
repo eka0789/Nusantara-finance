@@ -1,0 +1,122 @@
+{{- if .Values.hasura.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-hasura-config
+  labels:
+    app: nusantara-hasura
+    release: {{ .Release.Name }}
+data:
+  HASURA_GRAPHQL_AUTH_HOOK: "http://{{ .Release.Name }}-api:{{ .Values.service.port }}/internal/hasura/auth"
+  {{- range $k, $v := .Values.hasura.env }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-hasura
+  labels:
+    app: nusantara-hasura
+    release: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.hasura.replicaCount }}
+  revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: nusantara-hasura
+      release: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: nusantara-hasura
+        release: {{ .Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: nusantara-hasura
+              release: {{ .Release.Name }}
+      containers:
+        - name: hasura
+          image: "{{ .Values.hasura.image.repository }}:{{ .Values.hasura.image.tag }}"
+          imagePullPolicy: {{ .Values.hasura.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.hasura.port }}
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-hasura-config
+            - secretRef:
+                name: {{ .Values.hasura.secretName }}
+          resources:
+            {{- toYaml .Values.hasura.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 24
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-hasura
+  labels:
+    app: nusantara-hasura
+    release: {{ .Release.Name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: nusantara-hasura
+    release: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ .Values.hasura.port }}
+      targetPort: http
+{{- if .Values.hasura.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}-hasura-pdb
+  labels:
+    app: nusantara-hasura
+    release: {{ .Release.Name }}
+spec:
+  minAvailable: {{ .Values.hasura.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app: nusantara-hasura
+      release: {{ .Release.Name }}
+{{- end }}
+{{- end }}

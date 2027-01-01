@@ -10,6 +10,7 @@ import (
 
 	"github.com/nusantara-finance/nusantara-finance/internal/customer"
 	"github.com/nusantara-finance/nusantara-finance/internal/financial"
+	"github.com/nusantara-finance/nusantara-finance/internal/hasura"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
 	"github.com/nusantara-finance/nusantara-finance/internal/merchant"
 	"github.com/nusantara-finance/nusantara-finance/internal/payments"
@@ -36,6 +37,7 @@ type Dependencies struct {
 	Payments       *payments.Service
 	Merchant       *merchant.Service
 	RiskCompliance *riskcompliance.Service
+	Hasura         *hasura.Handler
 }
 
 // NewRouter builds the Gin engine and registers every Phase 1 route.
@@ -104,6 +106,11 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	}
 	if deps.RiskCompliance != nil {
 		riskcompliance.RegisterRoutes(apiV1, deps.RiskCompliance, deps.Identity, deps.Config.HTTP.MaxBodyBytes)
+	}
+	// Hasura webhooks live outside /api/v1: they authenticate with shared
+	// secrets and must never be exposed through public ingress.
+	if deps.Hasura != nil {
+		deps.Hasura.RegisterRoutes(router)
 	}
 
 	return router, nil

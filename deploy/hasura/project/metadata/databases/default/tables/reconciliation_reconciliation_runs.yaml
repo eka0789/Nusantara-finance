@@ -1,0 +1,82 @@
+table:
+  schema: reconciliation
+  name: reconciliation_runs
+select_permissions:
+  - role: finance
+    permission:
+      columns:
+        - id
+        - provider_code
+        - status
+        - checked_count
+        - matched_count
+        - mismatch_count
+        - resolved_unknown_count
+        - triggered_by
+        - started_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - provider_code
+        - status
+        - checked_count
+        - matched_count
+        - mismatch_count
+        - resolved_unknown_count
+        - triggered_by
+        - started_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - provider_code
+        - status
+        - checked_count
+        - matched_count
+        - mismatch_count
+        - resolved_unknown_count
+        - triggered_by
+        - started_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - provider_code
+        - status
+        - checked_count
+        - matched_count
+        - mismatch_count
+        - resolved_unknown_count
+        - triggered_by
+        - started_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: triggerer
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          triggered_by: id
+array_relationships:
+  - name: items
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: reconciliation_items
+        column_mapping:
+          id: run_id

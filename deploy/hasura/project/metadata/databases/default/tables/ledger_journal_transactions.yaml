@@ -1,0 +1,181 @@
+table:
+  schema: ledger
+  name: journal_transactions
+select_permissions:
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - reference
+        - external_reference
+        - journal_type
+        - currency
+        - status
+        - description
+        - idempotency_key
+        - reversal_of_id
+        - posted_by
+        - tenant_id
+        - effective_at
+        - posted_at
+        - metadata
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - reference
+        - external_reference
+        - journal_type
+        - currency
+        - status
+        - description
+        - idempotency_key
+        - reversal_of_id
+        - posted_by
+        - tenant_id
+        - effective_at
+        - posted_at
+        - metadata
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - reference
+        - external_reference
+        - journal_type
+        - currency
+        - status
+        - description
+        - idempotency_key
+        - reversal_of_id
+        - posted_by
+        - tenant_id
+        - effective_at
+        - posted_at
+        - metadata
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - external_reference
+        - journal_type
+        - currency
+        - status
+        - description
+        - idempotency_key
+        - reversal_of_id
+        - posted_by
+        - tenant_id
+        - effective_at
+        - posted_at
+        - metadata
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - external_reference
+        - journal_type
+        - currency
+        - status
+        - description
+        - idempotency_key
+        - reversal_of_id
+        - posted_by
+        - tenant_id
+        - effective_at
+        - posted_at
+        - metadata
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: transactions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transactions
+        column_mapping:
+          id: journal_id
+  - name: transfers
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transfers
+        column_mapping:
+          id: journal_id
+  - name: reversals
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          id: reversal_of_id
+  - name: entries
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_entries
+        column_mapping:
+          id: journal_id
+  - name: reversals_as_original
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_reversals
+        column_mapping:
+          id: original_journal_id
+  - name: reversals_as_reversal
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_reversals
+        column_mapping:
+          id: reversal_journal_id
+  - name: balance_projections
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: balance_projections
+        column_mapping:
+          id: last_journal_id
+  - name: settlement_batches
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: merchant_settlement_batches
+        column_mapping:
+          id: journal_id
+  - name: payment_orders
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          id: journal_id
+object_relationships:
+  - name: reversal_of
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          reversal_of_id: id

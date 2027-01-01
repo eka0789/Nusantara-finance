@@ -1,0 +1,251 @@
+table:
+  schema: settlement
+  name: merchant_settlement_batches
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter:
+        merchant:
+          owner_user_id:
+            _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter:
+        merchant:
+          merchant_users:
+            user_id:
+              _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - merchant_id
+        - currency
+        - item_count
+        - gross_amount
+        - fee_amount
+        - net_amount
+        - status
+        - maker_user_id
+        - checker_user_id
+        - journal_id
+        - rejection_reason
+        - approved_at
+        - executed_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: merchant
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchants
+        column_mapping:
+          merchant_id: id
+  - name: maker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          maker_user_id: id
+  - name: checker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          checker_user_id: id
+  - name: journal
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          journal_id: id
+array_relationships:
+  - name: items
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: merchant_settlement_items
+        column_mapping:
+          id: batch_id

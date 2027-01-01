@@ -1,0 +1,146 @@
+table:
+  schema: compliance
+  name: screening_cases
+select_permissions:
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - case_number
+        - risk_case_id
+        - user_id
+        - tenant_id
+        - trigger_reason
+        - risk_score
+        - status
+        - proposed_outcome
+        - maker_user_id
+        - checker_user_id
+        - review_notes
+        - created_at
+        - updated_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - case_number
+        - risk_case_id
+        - user_id
+        - tenant_id
+        - trigger_reason
+        - risk_score
+        - status
+        - proposed_outcome
+        - maker_user_id
+        - checker_user_id
+        - review_notes
+        - created_at
+        - updated_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - case_number
+        - risk_case_id
+        - user_id
+        - tenant_id
+        - trigger_reason
+        - risk_score
+        - status
+        - proposed_outcome
+        - maker_user_id
+        - checker_user_id
+        - review_notes
+        - created_at
+        - updated_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - case_number
+        - risk_case_id
+        - user_id
+        - tenant_id
+        - trigger_reason
+        - risk_score
+        - status
+        - proposed_outcome
+        - maker_user_id
+        - checker_user_id
+        - review_notes
+        - created_at
+        - updated_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - case_number
+        - risk_case_id
+        - user_id
+        - tenant_id
+        - trigger_reason
+        - risk_score
+        - status
+        - proposed_outcome
+        - maker_user_id
+        - checker_user_id
+        - review_notes
+        - created_at
+        - updated_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: risk_case
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_cases
+        column_mapping:
+          risk_case_id: id
+  - name: user
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          user_id: id
+  - name: maker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          maker_user_id: id
+  - name: checker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          checker_user_id: id
+array_relationships:
+  - name: suspicious_activity_reports
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: suspicious_activity_reports
+        column_mapping:
+          id: screening_case_id

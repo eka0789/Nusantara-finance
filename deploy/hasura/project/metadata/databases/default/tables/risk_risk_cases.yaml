@@ -1,0 +1,159 @@
+table:
+  schema: risk
+  name: risk_cases
+select_permissions:
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - case_number
+        - alert_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - case_type
+        - risk_score
+        - status
+        - proposed_decision
+        - maker_user_id
+        - checker_user_id
+        - investigation_notes
+        - created_at
+        - updated_at
+        - closed_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - case_number
+        - alert_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - case_type
+        - risk_score
+        - status
+        - proposed_decision
+        - maker_user_id
+        - checker_user_id
+        - investigation_notes
+        - created_at
+        - updated_at
+        - closed_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - case_number
+        - alert_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - case_type
+        - risk_score
+        - status
+        - proposed_decision
+        - maker_user_id
+        - checker_user_id
+        - investigation_notes
+        - created_at
+        - updated_at
+        - closed_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - case_number
+        - alert_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - case_type
+        - risk_score
+        - status
+        - proposed_decision
+        - maker_user_id
+        - checker_user_id
+        - investigation_notes
+        - created_at
+        - updated_at
+        - closed_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - case_number
+        - alert_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - case_type
+        - risk_score
+        - status
+        - proposed_decision
+        - maker_user_id
+        - checker_user_id
+        - investigation_notes
+        - created_at
+        - updated_at
+        - closed_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: alert
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: alerts
+        column_mapping:
+          alert_id: id
+  - name: decision
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_decisions
+        column_mapping:
+          decision_id: id
+  - name: user
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          user_id: id
+  - name: maker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          maker_user_id: id
+  - name: checker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          checker_user_id: id
+array_relationships:
+  - name: screening_cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: screening_cases
+        column_mapping:
+          id: risk_case_id

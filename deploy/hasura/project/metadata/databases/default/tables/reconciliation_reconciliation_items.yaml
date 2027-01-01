@@ -1,0 +1,85 @@
+table:
+  schema: reconciliation
+  name: reconciliation_items
+select_permissions:
+  - role: finance
+    permission:
+      columns:
+        - id
+        - run_id
+        - payment_order_id
+        - provider_reference
+        - internal_status
+        - provider_status
+        - internal_amount
+        - provider_amount
+        - result
+        - notes
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - run_id
+        - payment_order_id
+        - provider_reference
+        - internal_status
+        - provider_status
+        - internal_amount
+        - provider_amount
+        - result
+        - notes
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - run_id
+        - payment_order_id
+        - provider_reference
+        - internal_status
+        - provider_status
+        - internal_amount
+        - provider_amount
+        - result
+        - notes
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - run_id
+        - payment_order_id
+        - provider_reference
+        - internal_status
+        - provider_status
+        - internal_amount
+        - provider_amount
+        - result
+        - notes
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: run
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: reconciliation_runs
+        column_mapping:
+          run_id: id
+  - name: payment_order
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          payment_order_id: id

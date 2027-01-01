@@ -1,0 +1,85 @@
+table:
+  schema: administration
+  name: approvals
+select_permissions:
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - tenant_id
+        - operation
+        - payload
+        - maker_user_id
+        - checker_user_id
+        - status
+        - created_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - tenant_id
+        - operation
+        - payload
+        - maker_user_id
+        - checker_user_id
+        - status
+        - created_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - tenant_id
+        - operation
+        - payload
+        - maker_user_id
+        - checker_user_id
+        - status
+        - created_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - tenant_id
+        - operation
+        - payload
+        - maker_user_id
+        - checker_user_id
+        - status
+        - created_at
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: maker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          maker_user_id: id
+  - name: checker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          checker_user_id: id
+  - name: tenant
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: tenants
+        column_mapping:
+          tenant_id: id

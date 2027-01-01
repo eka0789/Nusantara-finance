@@ -1,0 +1,115 @@
+table:
+  schema: payments
+  name: provider_callbacks
+select_permissions:
+  - role: operations
+    permission:
+      columns:
+        - id
+        - provider_code
+        - event_id
+        - provider_reference
+        - event_type
+        - signature_verified
+        - event_timestamp
+        - payload_hash
+        - processing_status
+        - attempts
+        - received_at
+        - processed_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - provider_code
+        - event_id
+        - provider_reference
+        - event_type
+        - signature_verified
+        - event_timestamp
+        - payload_hash
+        - processing_status
+        - attempts
+        - received_at
+        - processed_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - provider_code
+        - event_id
+        - provider_reference
+        - event_type
+        - signature_verified
+        - event_timestamp
+        - payload_hash
+        - processing_status
+        - attempts
+        - received_at
+        - processed_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - provider_code
+        - event_id
+        - provider_reference
+        - event_type
+        - signature_verified
+        - event_timestamp
+        - payload_hash
+        - processing_status
+        - attempts
+        - received_at
+        - processed_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - provider_code
+        - event_id
+        - provider_reference
+        - event_type
+        - signature_verified
+        - event_timestamp
+        - payload_hash
+        - processing_status
+        - attempts
+        - received_at
+        - processed_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - provider_code
+        - event_id
+        - provider_reference
+        - event_type
+        - signature_verified
+        - event_timestamp
+        - payload_hash
+        - processing_status
+        - attempts
+        - received_at
+        - processed_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: provider
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_providers
+        column_mapping:
+          provider_code: code

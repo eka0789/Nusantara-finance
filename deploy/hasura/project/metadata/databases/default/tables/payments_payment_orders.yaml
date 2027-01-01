@@ -1,0 +1,439 @@
+table:
+  schema: payments
+  name: payment_orders
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter:
+        initiated_by:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter:
+        initiated_by:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - order_type
+        - direction
+        - provider_code
+        - provider_reference
+        - account_id
+        - wallet_id
+        - amount
+        - fee_amount
+        - currency
+        - status
+        - journal_id
+        - compensation_journal_id
+        - refund_of_order_id
+        - destination_details
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - tenant_id
+        - expires_at
+        - settled_at
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: settlement_items
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: settlement_items
+        column_mapping:
+          id: payment_order_id
+  - name: refunds
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          id: refund_of_order_id
+  - name: qr_payments
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: qr_payments
+        column_mapping:
+          id: order_id
+  - name: virtual_accounts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: virtual_accounts
+        column_mapping:
+          id: order_id
+  - name: reconciliation_items
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: reconciliation_items
+        column_mapping:
+          id: payment_order_id
+object_relationships:
+  - name: provider
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_providers
+        column_mapping:
+          provider_code: code
+  - name: account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: accounts
+        column_mapping:
+          account_id: id
+  - name: wallet
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          wallet_id: id
+  - name: initiator
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          initiated_by: id
+  - name: refund_of
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          refund_of_order_id: id
+  - name: journal
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          journal_id: id

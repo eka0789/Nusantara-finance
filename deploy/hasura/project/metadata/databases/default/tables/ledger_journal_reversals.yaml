@@ -1,0 +1,71 @@
+table:
+  schema: ledger
+  name: journal_reversals
+select_permissions:
+  - role: compliance_officer
+    permission:
+      columns:
+        - original_journal_id
+        - reversal_journal_id
+        - reason
+        - reversed_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - original_journal_id
+        - reversal_journal_id
+        - reason
+        - reversed_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - original_journal_id
+        - reversal_journal_id
+        - reason
+        - reversed_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - original_journal_id
+        - reversal_journal_id
+        - reason
+        - reversed_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - original_journal_id
+        - reversal_journal_id
+        - reason
+        - reversed_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: original_journal
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          original_journal_id: id
+  - name: reversal_journal
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          reversal_journal_id: id

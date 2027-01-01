@@ -1,0 +1,25 @@
+table:
+  schema: identity
+  name: role_permissions
+select_permissions:
+  - role: auditor
+    permission:
+      columns:
+        - role_id
+        - permission_id
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - role_id
+        - permission_id
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - role_id
+        - permission_id
+      filter: {}
+      allow_aggregations: false

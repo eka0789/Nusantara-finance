@@ -1,0 +1,135 @@
+table:
+  schema: reconciliation
+  name: exceptions
+select_permissions:
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - report_id
+        - provider_reference
+        - merchant_transaction_id
+        - exception_type
+        - expected_amount
+        - actual_amount
+        - currency
+        - status
+        - details
+        - resolution_notes
+        - resolved_by
+        - created_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - report_id
+        - provider_reference
+        - merchant_transaction_id
+        - exception_type
+        - expected_amount
+        - actual_amount
+        - currency
+        - status
+        - details
+        - resolution_notes
+        - resolved_by
+        - created_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - report_id
+        - provider_reference
+        - merchant_transaction_id
+        - exception_type
+        - expected_amount
+        - actual_amount
+        - currency
+        - status
+        - details
+        - resolution_notes
+        - resolved_by
+        - created_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - report_id
+        - provider_reference
+        - merchant_transaction_id
+        - exception_type
+        - expected_amount
+        - actual_amount
+        - currency
+        - status
+        - details
+        - resolution_notes
+        - resolved_by
+        - created_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - report_id
+        - provider_reference
+        - merchant_transaction_id
+        - exception_type
+        - expected_amount
+        - actual_amount
+        - currency
+        - status
+        - details
+        - resolution_notes
+        - resolved_by
+        - created_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - report_id
+        - provider_reference
+        - merchant_transaction_id
+        - exception_type
+        - expected_amount
+        - actual_amount
+        - currency
+        - status
+        - details
+        - resolution_notes
+        - resolved_by
+        - created_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: report
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: statement_reports
+        column_mapping:
+          report_id: id
+  - name: resolver
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          resolved_by: id

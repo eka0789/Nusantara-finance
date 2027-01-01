@@ -83,6 +83,12 @@ Previously the password-reset token path existed (Argon2id, lockout, one-use has
 
 ---
 
+## 4a. Phase 13 - Hasura GraphQL Layer
+
+Delivered after Phase 12 (separate document, [HASURA.md](HASURA.md)): self-hosted Hasura `v2.51.11` with metadata format v3, Go webhook auth (`/internal/hasura/auth`), 12 Go-backed Actions (`/internal/hasura/actions`), outbox Event Trigger (`/internal/hasura/events`) with idempotent receipts in `platform.event_trigger_deliveries` (migration `000009`), generated metadata in `deploy/hasura/project` (58 SELECT-only tracked tables, 403 role permissions), Compose `hasura` profile, K8s/Helm Hasura Deployment + metadata Job + NetworkPolicies + ExternalSecret keys, CI metadata validation, and a local smoke test (29/29 checks). External gates (live cluster, Vault population, WAF route, dedicated Hasura DB role, staff tenant filters, pentest/UAT/regulatory approvals) remain open as listed in `docs/HASURA.md`.
+
+---
+
 ## 5. Tracker Reconciliation
 
 The bottom of `TASKS.md` contained three "planned" checklists copied from the original roadmap. Most entries were already delivered by Phases 6–11 but had never been checked off. `TASKS.md` now maps each entry to the delivering phase and keeps only genuinely outstanding work open:

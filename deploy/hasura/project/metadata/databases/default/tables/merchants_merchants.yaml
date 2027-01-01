@@ -1,0 +1,346 @@
+table:
+  schema: merchants
+  name: merchants
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter:
+        owner_user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter:
+        owner_user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - merchant_code
+        - tenant_id
+        - owner_user_id
+        - business_name
+        - business_type
+        - tax_id_masked
+        - account_id
+        - collection_wallet_id
+        - settlement_wallet_id
+        - currency
+        - fee_bps
+        - verification_status
+        - verification_reason
+        - verified_by
+        - verified_at
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: owner
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          owner_user_id: id
+  - name: account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: accounts
+        column_mapping:
+          account_id: id
+  - name: collection_wallet
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          collection_wallet_id: id
+  - name: settlement_wallet
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          settlement_wallet_id: id
+  - name: verifier
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          verified_by: id
+array_relationships:
+  - name: merchant_users
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchant_users
+        column_mapping:
+          id: merchant_id
+  - name: transactions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchant_transactions
+        column_mapping:
+          id: merchant_id
+  - name: settlement_batches
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: merchant_settlement_batches
+        column_mapping:
+          id: merchant_id
+  - name: settlement_schedules
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: settlement_schedules
+        column_mapping:
+          id: merchant_id

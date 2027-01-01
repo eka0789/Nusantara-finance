@@ -5,6 +5,7 @@ resources:
   - namespace.yaml
   - deployment-api.yaml
   - deployment-outbox-relay.yaml
+  - hasura.yaml
   - hpa.yaml
   - network-policies.yaml
   - external-secrets.yaml

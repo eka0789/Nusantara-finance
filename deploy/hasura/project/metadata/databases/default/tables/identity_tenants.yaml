@@ -1,0 +1,65 @@
+table:
+  schema: identity
+  name: tenants
+select_permissions:
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - slug
+        - name
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - slug
+        - name
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: user_roles
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: user_roles
+        column_mapping:
+          id: tenant_id
+  - name: users
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          id: tenant_id
+  - name: sessions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: sessions
+        column_mapping:
+          id: tenant_id
+  - name: approvals
+    using:
+      manual_configuration:
+        remote_table:
+          schema: administration
+          name: approvals
+        column_mapping:
+          id: tenant_id
+  - name: audit_events
+    using:
+      manual_configuration:
+        remote_table:
+          schema: audit
+          name: events
+        column_mapping:
+          id: tenant_id

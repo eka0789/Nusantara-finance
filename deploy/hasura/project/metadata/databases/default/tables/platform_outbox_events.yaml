@@ -1,0 +1,69 @@
+table:
+  schema: platform
+  name: outbox_events
+select_permissions:
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - event_id
+        - aggregate_type
+        - aggregate_id
+        - event_type
+        - payload
+        - headers
+        - status
+        - attempts
+        - available_at
+        - published_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - event_id
+        - aggregate_type
+        - aggregate_id
+        - event_type
+        - payload
+        - headers
+        - status
+        - attempts
+        - available_at
+        - published_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - event_id
+        - aggregate_type
+        - aggregate_id
+        - event_type
+        - payload
+        - headers
+        - status
+        - attempts
+        - available_at
+        - published_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+event_triggers:
+  - name: outbox_event_created
+    definition:
+      enable_manual: false
+      insert:
+        columns: "*"
+    retry_conf:
+      num_retries: 5
+      interval_sec: 10
+      timeout_sec: 30
+    webhook: __HASURA_API_BASE_URL__/internal/hasura/events
+    headers:
+      - name: X-Hasura-Event-Secret
+        value_from_env: HASURA_EVENT_SECRET

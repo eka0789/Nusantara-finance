@@ -1,0 +1,169 @@
+# Hasura GraphQL Engine for Nusantara Finance.
+#
+# GraphQL is a read model over the PostgreSQL source configured in
+# deploy/hasura/project. Authentication is delegated to the Go API through
+# HASURA_GRAPHQL_AUTH_HOOK; every mutation is a Go Action and the outbox Event
+# Trigger calls back into the API. Hasura has no direct write permissions and
+# must never be exposed outside the cluster except through the WAF ingress.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nusantara-hasura-config
+  namespace: nusantara-finance
+data:
+  HASURA_GRAPHQL_AUTH_HOOK: "http://nusantara-api:8080/internal/hasura/auth"
+  HASURA_GRAPHQL_AUTH_HOOK_MODE: "GET"
+  HASURA_GRAPHQL_ENABLE_CONSOLE: "false"
+  HASURA_GRAPHQL_DEV_MODE: "false"
+  HASURA_GRAPHQL_ENABLE_TELEMETRY: "false"
+  HASURA_GRAPHQL_LOG_LEVEL: "info"
+  HASURA_GRAPHQL_PG_CONNECTIONS: "20"
+  HASURA_GRAPHQL_LIVE_QUERIES_MULTIPLEXED_REFETCH_INTERVAL: "1000"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nusantara-hasura
+  namespace: nusantara-finance
+  labels:
+    app.kubernetes.io/name: nusantara-hasura
+    app.kubernetes.io/component: graphql
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nusantara-hasura
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nusantara-hasura
+        app.kubernetes.io/component: graphql
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: nusantara-hasura
+      containers:
+        - name: hasura
+          image: hasura/graphql-engine:v2.51.11
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: nusantara-hasura-config
+            - secretRef:
+                name: nusantara-hasura-secrets
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 24
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nusantara-hasura
+  namespace: nusantara-finance
+  labels:
+    app.kubernetes.io/name: nusantara-hasura
+    app.kubernetes.io/component: graphql
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: nusantara-hasura
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# One-shot job that applies deploy/hasura/project (baked into the metadata
+# image) to the running Hasura instance. Re-run by deleting and re-applying the
+# job after changing metadata or rotating webhook secrets; Helm runs it as a
+# post-install/post-upgrade hook.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nusantara-hasura-metadata-apply
+  namespace: nusantara-finance
+  labels:
+    app.kubernetes.io/name: nusantara-hasura
+    app.kubernetes.io/component: metadata-apply
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nusantara-hasura
+        app.kubernetes.io/component: metadata-apply
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: apply-metadata
+          image: ghcr.io/nusantara-finance/hasura-metadata:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: HASURA_GRAPHQL_ENDPOINT
+              value: "http://nusantara-hasura:8080"
+            - name: HASURA_API_BASE_URL
+              value: "http://nusantara-api:8080"
+            - name: HASURA_GRAPHQL_ADMIN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: nusantara-hasura-secrets
+                  key: HASURA_GRAPHQL_ADMIN_SECRET
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

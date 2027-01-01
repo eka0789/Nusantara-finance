@@ -1,0 +1,168 @@
+table:
+  schema: risk
+  name: alerts
+select_permissions:
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - severity
+        - status
+        - summary
+        - assigned_to
+        - resolved_by
+        - resolution_notes
+        - created_at
+        - updated_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - severity
+        - status
+        - summary
+        - assigned_to
+        - resolved_by
+        - resolution_notes
+        - created_at
+        - updated_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - severity
+        - status
+        - summary
+        - assigned_to
+        - resolved_by
+        - resolution_notes
+        - created_at
+        - updated_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - severity
+        - status
+        - summary
+        - assigned_to
+        - resolved_by
+        - resolution_notes
+        - created_at
+        - updated_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - severity
+        - status
+        - summary
+        - assigned_to
+        - resolved_by
+        - resolution_notes
+        - created_at
+        - updated_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - decision_id
+        - user_id
+        - tenant_id
+        - severity
+        - status
+        - summary
+        - assigned_to
+        - resolved_by
+        - resolution_notes
+        - created_at
+        - updated_at
+        - resolved_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: risk_event
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_events
+        column_mapping:
+          risk_event_id: id
+  - name: decision
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_decisions
+        column_mapping:
+          decision_id: id
+  - name: user
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          user_id: id
+  - name: assignee
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          assigned_to: id
+  - name: resolver
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          resolved_by: id
+array_relationships:
+  - name: cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_cases
+        column_mapping:
+          id: alert_id

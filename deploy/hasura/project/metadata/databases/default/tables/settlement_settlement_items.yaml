@@ -1,0 +1,65 @@
+table:
+  schema: settlement
+  name: settlement_items
+select_permissions:
+  - role: finance
+    permission:
+      columns:
+        - id
+        - batch_id
+        - payment_order_id
+        - amount
+        - currency
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - batch_id
+        - payment_order_id
+        - amount
+        - currency
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - batch_id
+        - payment_order_id
+        - amount
+        - currency
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - batch_id
+        - payment_order_id
+        - amount
+        - currency
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: batch
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: settlement_batches
+        column_mapping:
+          batch_id: id
+  - name: payment_order
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          payment_order_id: id

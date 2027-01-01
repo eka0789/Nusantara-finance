@@ -1,0 +1,96 @@
+table:
+  schema: ledger
+  name: journal_entries
+select_permissions:
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - journal_id
+        - entry_index
+        - ledger_account_id
+        - side
+        - amount
+        - currency
+        - balance_after
+        - description
+        - posted_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - journal_id
+        - entry_index
+        - ledger_account_id
+        - side
+        - amount
+        - currency
+        - balance_after
+        - description
+        - posted_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - journal_id
+        - entry_index
+        - ledger_account_id
+        - side
+        - amount
+        - currency
+        - balance_after
+        - description
+        - posted_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - journal_id
+        - entry_index
+        - ledger_account_id
+        - side
+        - amount
+        - currency
+        - balance_after
+        - description
+        - posted_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - journal_id
+        - entry_index
+        - ledger_account_id
+        - side
+        - amount
+        - currency
+        - balance_after
+        - description
+        - posted_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: journal
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          journal_id: id
+  - name: ledger_account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: ledger_accounts
+        column_mapping:
+          ledger_account_id: id

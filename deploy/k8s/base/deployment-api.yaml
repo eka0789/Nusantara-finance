@@ -59,6 +59,10 @@ spec:
               value: "production"
             - name: DB_AUTO_MIGRATE
               value: "false"
+            # Hasura webhook bridge; the shared secrets come from
+            # nusantara-api-secrets (External Secrets).
+            - name: HASURA_ENABLED
+              value: "true"
             - name: KYC_PRIVATE_OBJECT_ROOT
               value: "/tmp/private-kyc"
             - name: NOTIFICATION_EMAIL_MODE

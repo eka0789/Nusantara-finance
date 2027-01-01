@@ -1,0 +1,136 @@
+table:
+  schema: risk
+  name: risk_decisions
+select_permissions:
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - user_id
+        - tenant_id
+        - risk_score
+        - applied_rules
+        - evidence_references
+        - ai_advisory
+        - ai_bypass_blocked
+        - reviewer_user_id
+        - final_decision
+        - decision_notes
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - user_id
+        - tenant_id
+        - risk_score
+        - applied_rules
+        - evidence_references
+        - ai_advisory
+        - ai_bypass_blocked
+        - reviewer_user_id
+        - final_decision
+        - decision_notes
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - user_id
+        - tenant_id
+        - risk_score
+        - applied_rules
+        - evidence_references
+        - ai_advisory
+        - ai_bypass_blocked
+        - reviewer_user_id
+        - final_decision
+        - decision_notes
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - user_id
+        - tenant_id
+        - risk_score
+        - applied_rules
+        - evidence_references
+        - ai_advisory
+        - ai_bypass_blocked
+        - reviewer_user_id
+        - final_decision
+        - decision_notes
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - risk_event_id
+        - user_id
+        - tenant_id
+        - risk_score
+        - applied_rules
+        - evidence_references
+        - ai_advisory
+        - ai_bypass_blocked
+        - reviewer_user_id
+        - final_decision
+        - decision_notes
+        - decided_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: alerts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: alerts
+        column_mapping:
+          id: decision_id
+  - name: cases
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_cases
+        column_mapping:
+          id: decision_id
+object_relationships:
+  - name: risk_event
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_events
+        column_mapping:
+          risk_event_id: id
+  - name: user
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          user_id: id
+  - name: reviewer
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          reviewer_user_id: id

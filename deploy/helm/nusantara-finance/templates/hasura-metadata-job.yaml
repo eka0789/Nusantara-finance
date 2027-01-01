@@ -1,0 +1,52 @@
+{{- if and .Values.hasura.enabled .Values.hasura.metadataJob.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-hasura-metadata-{{ .Release.Revision }}
+  labels:
+    app: nusantara-hasura
+    release: {{ .Release.Name }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: {{ .Values.hasura.metadataJob.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.hasura.metadataJob.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        app: nusantara-hasura
+        release: {{ .Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: apply-metadata
+          image: "{{ .Values.hasura.metadataJob.image.repository }}:{{ .Values.hasura.metadataJob.image.tag }}"
+          imagePullPolicy: {{ .Values.hasura.metadataJob.image.pullPolicy }}
+          env:
+            - name: HASURA_GRAPHQL_ENDPOINT
+              value: "http://{{ .Release.Name }}-hasura:{{ .Values.hasura.port }}"
+            - name: HASURA_API_BASE_URL
+              value: "http://{{ .Release.Name }}-api:{{ .Values.service.port }}"
+            - name: HASURA_GRAPHQL_ADMIN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.hasura.secretName }}
+                  key: HASURA_GRAPHQL_ADMIN_SECRET
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+{{- end }}

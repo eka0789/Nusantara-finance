@@ -1,0 +1,148 @@
+table:
+  schema: transactions
+  name: fee_schedules
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - transaction_type
+        - currency
+        - fee_mode
+        - fixed_fee
+        - bps
+        - min_fee
+        - max_fee
+        - active
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false

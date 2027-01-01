@@ -1,0 +1,119 @@
+table:
+  schema: compliance
+  name: suspicious_activity_reports
+select_permissions:
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - report_number
+        - screening_case_id
+        - user_id
+        - tenant_id
+        - suspicious_amount
+        - currency
+        - narrative
+        - evidence_references
+        - status
+        - maker_user_id
+        - checker_user_id
+        - submission_reference
+        - submitted_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - report_number
+        - screening_case_id
+        - user_id
+        - tenant_id
+        - suspicious_amount
+        - currency
+        - narrative
+        - evidence_references
+        - status
+        - maker_user_id
+        - checker_user_id
+        - submission_reference
+        - submitted_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - report_number
+        - screening_case_id
+        - user_id
+        - tenant_id
+        - suspicious_amount
+        - currency
+        - narrative
+        - evidence_references
+        - status
+        - maker_user_id
+        - checker_user_id
+        - submission_reference
+        - submitted_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - report_number
+        - screening_case_id
+        - user_id
+        - tenant_id
+        - suspicious_amount
+        - currency
+        - status
+        - maker_user_id
+        - checker_user_id
+        - submission_reference
+        - submitted_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: screening_case
+    using:
+      manual_configuration:
+        remote_table:
+          schema: compliance
+          name: screening_cases
+        column_mapping:
+          screening_case_id: id
+  - name: user
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          user_id: id
+  - name: maker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          maker_user_id: id
+  - name: checker
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          checker_user_id: id

@@ -1,0 +1,90 @@
+table:
+  schema: reconciliation
+  name: provider_statements
+select_permissions:
+  - role: finance
+    permission:
+      columns:
+        - id
+        - provider_code
+        - statement_reference
+        - currency
+        - period_start
+        - period_end
+        - record_count
+        - total_amount
+        - imported_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - provider_code
+        - statement_reference
+        - currency
+        - period_start
+        - period_end
+        - record_count
+        - total_amount
+        - imported_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - provider_code
+        - statement_reference
+        - currency
+        - period_start
+        - period_end
+        - record_count
+        - total_amount
+        - imported_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - provider_code
+        - statement_reference
+        - currency
+        - period_start
+        - period_end
+        - record_count
+        - total_amount
+        - imported_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: lines
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: provider_statement_lines
+        column_mapping:
+          id: statement_id
+  - name: reports
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: statement_reports
+        column_mapping:
+          id: statement_id
+object_relationships:
+  - name: importer
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          imported_by: id

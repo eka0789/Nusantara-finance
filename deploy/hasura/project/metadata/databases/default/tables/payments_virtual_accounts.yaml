@@ -1,0 +1,214 @@
+table:
+  schema: payments
+  name: virtual_accounts
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter:
+        order:
+          initiated_by:
+            _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter:
+        order:
+          initiated_by:
+            _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - order_id
+        - account_id
+        - wallet_id
+        - provider_code
+        - va_number
+        - bank_code
+        - customer_name
+        - expected_amount
+        - currency
+        - status
+        - expires_at
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: order
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          order_id: id
+  - name: account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: accounts
+        column_mapping:
+          account_id: id
+  - name: wallet
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          wallet_id: id
+  - name: provider
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_providers
+        column_mapping:
+          provider_code: code

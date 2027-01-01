@@ -1,0 +1,232 @@
+table:
+  schema: customers
+  name: kyc_cases
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: kyc_analyst
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - status
+        - provider
+        - provider_reference
+        - submitted_at
+        - decided_at
+        - expires_at
+        - reviewer_user_id
+        - review_reason
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: profile
+    using:
+      manual_configuration:
+        remote_table:
+          schema: customers
+          name: profiles
+        column_mapping:
+          user_id: user_id
+array_relationships:
+  - name: history
+    using:
+      manual_configuration:
+        remote_table:
+          schema: customers
+          name: kyc_history
+        column_mapping:
+          id: case_id
+  - name: documents
+    using:
+      manual_configuration:
+        remote_table:
+          schema: customers
+          name: documents
+        column_mapping:
+          id: case_id

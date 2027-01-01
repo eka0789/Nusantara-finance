@@ -87,7 +87,7 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrations up: %v", err)
 	}
-	if up.Version != 8 || up.Dirty || !up.Changed {
+	if up.Version != 9 || up.Dirty || !up.Changed {
 		t.Fatalf("unexpected first migration state: %+v", up)
 	}
 	t.Cleanup(func() { rollbackTestDatabase(t, databaseURL) })
@@ -96,11 +96,11 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second migrations up: %v", err)
 	}
-	if again.Version != 8 || again.Dirty || again.Changed {
+	if again.Version != 9 || again.Dirty || again.Changed {
 		t.Fatalf("second up should be a no-op: %+v", again)
 	}
 	version, err := platformmigrations.Version(databaseURL)
-	if err != nil || version.Version != 8 || version.Dirty || version.Changed {
+	if err != nil || version.Version != 9 || version.Dirty || version.Changed {
 		t.Fatalf("unexpected version state: %+v err=%v", version, err)
 	}
 

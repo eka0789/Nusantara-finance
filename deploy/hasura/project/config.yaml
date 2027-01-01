@@ -1,0 +1,6 @@
+endpoint: "http://localhost:18081"
+version: 3
+metadata_directory: metadata
+actions:
+  kind: synchronous
+  handler_webhook_baseurl: "http://localhost:18080"

@@ -1,0 +1,127 @@
+table:
+  schema: accounts
+  name: account_holders
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - account_id
+        - user_id
+        - role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: accounts
+        column_mapping:
+          account_id: id

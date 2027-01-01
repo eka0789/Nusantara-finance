@@ -32,6 +32,15 @@ type Config struct {
 	Customer     CustomerConfig
 	Notification NotificationConfig
 	Outbox       OutboxConfig
+	Hasura       HasuraConfig
+}
+
+// HasuraConfig controls the Hasura GraphQL bridge (auth webhook, Actions and
+// Event Trigger webhooks). It is disabled unless HASURA_ENABLED=true.
+type HasuraConfig struct {
+	Enabled      bool
+	ActionSecret string
+	EventSecret  string
 }
 
 // NotificationConfig controls transactional message delivery.
@@ -315,6 +324,11 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 			SASLMechanism: strings.ToLower(get("KAFKA_SASL_MECHANISM", "")),
 			SASLUsername:  get("KAFKA_SASL_USERNAME", ""),
 			SASLPassword:  get("KAFKA_SASL_PASSWORD", ""),
+		},
+		Hasura: HasuraConfig{
+			Enabled:      boolean(lookup, "HASURA_ENABLED", false, &errs),
+			ActionSecret: get("HASURA_ACTION_SECRET", ""),
+			EventSecret:  get("HASURA_EVENT_SECRET", ""),
 		},
 	}
 
@@ -600,6 +614,23 @@ func validate(cfg *Config, errs *[]error) {
 		}
 	default:
 		*errs = append(*errs, fmt.Errorf("KAFKA_SASL_MECHANISM must be scram-sha-256, scram-sha-512, or plain"))
+	}
+
+	if cfg.Hasura.Enabled {
+		if len(cfg.Hasura.ActionSecret) < 32 {
+			*errs = append(*errs, fmt.Errorf("HASURA_ACTION_SECRET must contain at least 32 bytes when HASURA_ENABLED=true"))
+		}
+		if len(cfg.Hasura.EventSecret) < 32 {
+			*errs = append(*errs, fmt.Errorf("HASURA_EVENT_SECRET must contain at least 32 bytes when HASURA_ENABLED=true"))
+		}
+		if cfg.App.IsProduction() {
+			if strings.HasPrefix(cfg.Hasura.ActionSecret, "development-only-") || strings.HasPrefix(cfg.Hasura.EventSecret, "development-only-") {
+				*errs = append(*errs, fmt.Errorf("HASURA_ACTION_SECRET and HASURA_EVENT_SECRET must be production secrets"))
+			}
+			if cfg.Hasura.ActionSecret == cfg.Hasura.EventSecret {
+				*errs = append(*errs, fmt.Errorf("HASURA_ACTION_SECRET and HASURA_EVENT_SECRET must be different in production"))
+			}
+		}
 	}
 }
 

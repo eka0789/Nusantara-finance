@@ -21,8 +21,51 @@ env:
   NOTIFICATION_SMTP_FROM: no-reply@nusantara-finance.example
   NOTIFICATION_SMTP_TLS: starttls
   NOTIFICATION_RESET_URL: https://app.nusantara-finance.example/reset-password
+  # Hasura webhook bridge (/internal/hasura/*). HASURA_ACTION_SECRET and
+  # HASURA_EVENT_SECRET must exist in `secretName`.
+  HASURA_ENABLED: "true"
 
 secretName: nusantara-api-secrets
+
+# Hasura GraphQL Engine (read model over PostgreSQL; auth hook + Actions + Event
+# Triggers call back into the Go API). Secrets are supplied by an
+# ExternalSecret named `hasura.secretName` with keys:
+#   HASURA_GRAPHQL_ADMIN_SECRET, HASURA_ACTION_SECRET, HASURA_EVENT_SECRET,
+#   HASURA_GRAPHQL_DATABASE_URL, HASURA_GRAPHQL_METADATA_DATABASE_URL
+hasura:
+  enabled: true
+  image:
+    repository: hasura/graphql-engine
+    tag: "v2.51.11"
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  port: 8080
+  secretName: nusantara-hasura-secrets
+  env:
+    HASURA_GRAPHQL_AUTH_HOOK_MODE: GET
+    HASURA_GRAPHQL_ENABLE_CONSOLE: "false"
+    HASURA_GRAPHQL_DEV_MODE: "false"
+    HASURA_GRAPHQL_ENABLE_TELEMETRY: "false"
+    HASURA_GRAPHQL_LOG_LEVEL: info
+    HASURA_GRAPHQL_PG_CONNECTIONS: "20"
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  pdb:
+    enabled: true
+    minAvailable: 1
+  metadataJob:
+    enabled: true
+    image:
+      repository: ghcr.io/nusantara-finance/hasura-metadata
+      tag: "0.11.0"
+      pullPolicy: IfNotPresent
+    backoffLimit: 2
+    activeDeadlineSeconds: 300
 
 # Kafka transactional-outbox relay worker (same image, /app/outbox-relay).
 outboxRelay:

@@ -1,0 +1,105 @@
+table:
+  schema: ledger
+  name: chart_of_accounts
+select_permissions:
+  - role: operations
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - category
+        - normal_balance
+        - parent_code
+        - is_system
+        - allow_negative
+        - active
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - category
+        - normal_balance
+        - parent_code
+        - is_system
+        - allow_negative
+        - active
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - category
+        - normal_balance
+        - parent_code
+        - is_system
+        - allow_negative
+        - active
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - category
+        - normal_balance
+        - parent_code
+        - is_system
+        - allow_negative
+        - active
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - category
+        - normal_balance
+        - parent_code
+        - is_system
+        - allow_negative
+        - active
+        - created_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: ledger_accounts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: ledger_accounts
+        column_mapping:
+          code: chart_account_code
+  - name: children
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: chart_of_accounts
+        column_mapping:
+          code: parent_code
+object_relationships:
+  - name: parent
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: chart_of_accounts
+        column_mapping:
+          parent_code: code

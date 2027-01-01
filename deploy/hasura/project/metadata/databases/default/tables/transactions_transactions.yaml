@@ -1,0 +1,399 @@
+table:
+  schema: transactions
+  name: transactions
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter:
+        initiated_by:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter:
+        initiated_by:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - idempotency_key
+        - transaction_type
+        - status
+        - source_account_id
+        - destination_account_id
+        - source_wallet_id
+        - destination_wallet_id
+        - amount
+        - fee_amount
+        - total_debit_amount
+        - currency
+        - journal_id
+        - reversal_journal_id
+        - description
+        - failure_code
+        - failure_reason
+        - initiated_by
+        - authorized_by
+        - tenant_id
+        - metadata
+        - version
+        - created_at
+        - updated_at
+        - completed_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: source_wallet
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          source_wallet_id: id
+  - name: destination_wallet
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          destination_wallet_id: id
+  - name: initiator
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          initiated_by: id
+  - name: authorizer
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          authorized_by: id
+  - name: journal
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          journal_id: id
+array_relationships:
+  - name: state_history
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transaction_state_history
+        column_mapping:
+          id: transaction_id

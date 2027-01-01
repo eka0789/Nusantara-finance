@@ -1,0 +1,77 @@
+table:
+  schema: audit
+  name: events
+select_permissions:
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - actor_user_id
+        - tenant_id
+        - event_type
+        - resource_type
+        - resource_id
+        - request_id
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - actor_user_id
+        - tenant_id
+        - event_type
+        - resource_type
+        - resource_id
+        - request_id
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - actor_user_id
+        - tenant_id
+        - event_type
+        - resource_type
+        - resource_id
+        - request_id
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - actor_user_id
+        - tenant_id
+        - event_type
+        - resource_type
+        - resource_id
+        - request_id
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: actor
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          actor_user_id: id
+  - name: tenant
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: tenants
+        column_mapping:
+          tenant_id: id

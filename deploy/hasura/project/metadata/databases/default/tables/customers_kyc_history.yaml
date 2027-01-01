@@ -1,0 +1,175 @@
+table:
+  schema: customers
+  name: kyc_history
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: kyc_analyst
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - case_id
+        - user_id
+        - tenant_id
+        - actor_user_id
+        - from_status
+        - to_status
+        - reason
+        - metadata
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: case
+    using:
+      manual_configuration:
+        remote_table:
+          schema: customers
+          name: kyc_cases
+        column_mapping:
+          case_id: id
+  - name: profile
+    using:
+      manual_configuration:
+        remote_table:
+          schema: customers
+          name: profiles
+        column_mapping:
+          user_id: user_id

@@ -1,0 +1,274 @@
+table:
+  schema: accounts
+  name: wallets
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter:
+        owner_user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter:
+        owner_user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - wallet_number
+        - account_id
+        - owner_user_id
+        - tenant_id
+        - ledger_account_id
+        - wallet_type
+        - currency
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: accounts
+        column_mapping:
+          account_id: id
+  - name: owner
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          owner_user_id: id
+array_relationships:
+  - name: outgoing_transactions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transactions
+        column_mapping:
+          id: source_wallet_id
+  - name: incoming_transactions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transactions
+        column_mapping:
+          id: destination_wallet_id
+  - name: transfers_out
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transfers
+        column_mapping:
+          id: source_wallet_id
+  - name: transfers_in
+    using:
+      manual_configuration:
+        remote_table:
+          schema: transactions
+          name: transfers
+        column_mapping:
+          id: destination_wallet_id
+  - name: merchants_collecting
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchants
+        column_mapping:
+          id: collection_wallet_id
+  - name: merchants_settling
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchants
+        column_mapping:
+          id: settlement_wallet_id
+  - name: payment_orders
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          id: wallet_id
+  - name: virtual_accounts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: virtual_accounts
+        column_mapping:
+          id: wallet_id
+  - name: risk_events
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_events
+        column_mapping:
+          id: wallet_id

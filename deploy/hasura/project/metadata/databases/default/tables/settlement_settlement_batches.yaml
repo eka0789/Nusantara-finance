@@ -1,0 +1,82 @@
+table:
+  schema: settlement
+  name: settlement_batches
+select_permissions:
+  - role: finance
+    permission:
+      columns:
+        - id
+        - reference
+        - provider_code
+        - currency
+        - total_count
+        - total_amount
+        - status
+        - created_by
+        - settled_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - reference
+        - provider_code
+        - currency
+        - total_count
+        - total_amount
+        - status
+        - created_by
+        - settled_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - provider_code
+        - currency
+        - total_count
+        - total_amount
+        - status
+        - created_by
+        - settled_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - reference
+        - provider_code
+        - currency
+        - total_count
+        - total_amount
+        - status
+        - created_by
+        - settled_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: creator
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          created_by: id
+array_relationships:
+  - name: items
+    using:
+      manual_configuration:
+        remote_table:
+          schema: settlement
+          name: settlement_items
+        column_mapping:
+          id: batch_id

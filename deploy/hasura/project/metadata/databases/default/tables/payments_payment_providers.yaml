@@ -1,0 +1,99 @@
+table:
+  schema: payments
+  name: payment_providers
+select_permissions:
+  - role: operations
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - environment
+        - production_approved
+        - capabilities
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - environment
+        - production_approved
+        - capabilities
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - environment
+        - production_approved
+        - capabilities
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - environment
+        - production_approved
+        - capabilities
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - environment
+        - production_approved
+        - capabilities
+        - status
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: payment_orders
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          code: provider_code
+  - name: virtual_accounts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: virtual_accounts
+        column_mapping:
+          code: provider_code
+  - name: provider_callbacks
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: provider_callbacks
+        column_mapping:
+          code: provider_code

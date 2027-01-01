@@ -1,0 +1,110 @@
+table:
+  schema: reconciliation
+  name: statement_reports
+select_permissions:
+  - role: finance
+    permission:
+      columns:
+        - id
+        - statement_id
+        - provider_code
+        - currency
+        - total_lines
+        - matched_count
+        - duplicate_count
+        - missing_internal_count
+        - missing_provider_count
+        - delayed_count
+        - amount_mismatch_count
+        - settlement_mismatch_count
+        - status
+        - generated_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - statement_id
+        - provider_code
+        - currency
+        - total_lines
+        - matched_count
+        - duplicate_count
+        - missing_internal_count
+        - missing_provider_count
+        - delayed_count
+        - amount_mismatch_count
+        - settlement_mismatch_count
+        - status
+        - generated_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - statement_id
+        - provider_code
+        - currency
+        - total_lines
+        - matched_count
+        - duplicate_count
+        - missing_internal_count
+        - missing_provider_count
+        - delayed_count
+        - amount_mismatch_count
+        - settlement_mismatch_count
+        - status
+        - generated_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - statement_id
+        - provider_code
+        - currency
+        - total_lines
+        - matched_count
+        - duplicate_count
+        - missing_internal_count
+        - missing_provider_count
+        - delayed_count
+        - amount_mismatch_count
+        - settlement_mismatch_count
+        - status
+        - generated_by
+        - created_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: exceptions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: exceptions
+        column_mapping:
+          id: report_id
+object_relationships:
+  - name: statement
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: provider_statements
+        column_mapping:
+          statement_id: id
+  - name: generator
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          generated_by: id

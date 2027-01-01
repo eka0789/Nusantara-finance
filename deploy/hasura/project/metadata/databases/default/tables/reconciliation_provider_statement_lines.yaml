@@ -1,0 +1,69 @@
+table:
+  schema: reconciliation
+  name: provider_statement_lines
+select_permissions:
+  - role: finance
+    permission:
+      columns:
+        - id
+        - statement_id
+        - line_number
+        - provider_reference
+        - amount
+        - currency
+        - provider_status
+        - settled_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - statement_id
+        - line_number
+        - provider_reference
+        - amount
+        - currency
+        - provider_status
+        - settled_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - statement_id
+        - line_number
+        - provider_reference
+        - amount
+        - currency
+        - provider_status
+        - settled_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - statement_id
+        - line_number
+        - provider_reference
+        - amount
+        - currency
+        - provider_status
+        - settled_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: statement
+    using:
+      manual_configuration:
+        remote_table:
+          schema: reconciliation
+          name: provider_statements
+        column_mapping:
+          statement_id: id

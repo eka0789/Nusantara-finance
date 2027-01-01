@@ -1,0 +1,90 @@
+table:
+  schema: payments
+  name: qr_payments
+select_permissions:
+  - role: support_agent
+    permission:
+      columns:
+        - order_id
+        - qr_type
+        - qr_payload
+        - merchant_label
+        - expires_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - order_id
+        - qr_type
+        - qr_payload
+        - merchant_label
+        - expires_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - order_id
+        - qr_type
+        - qr_payload
+        - merchant_label
+        - expires_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - order_id
+        - qr_type
+        - qr_payload
+        - merchant_label
+        - expires_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - order_id
+        - qr_type
+        - qr_payload
+        - merchant_label
+        - expires_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - order_id
+        - qr_type
+        - qr_payload
+        - merchant_label
+        - expires_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - order_id
+        - qr_type
+        - qr_payload
+        - merchant_label
+        - expires_at
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: order
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          order_id: id

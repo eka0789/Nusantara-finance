@@ -1,0 +1,242 @@
+actions:
+  - name: register
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "RegisterInput!"
+      output_type: AuthUser
+      type: mutation
+    permissions:
+      - role: anonymous
+        definition: {}
+  - name: login
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "LoginInput!"
+      output_type: TokenPairOutput
+      type: mutation
+    permissions:
+      - role: anonymous
+        definition: {}
+  - name: requestPasswordReset
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "PasswordResetRequestInput!"
+      output_type: AcceptedOutput
+      type: mutation
+    permissions:
+      - role: anonymous
+        definition: {}
+  - name: completePasswordReset
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "PasswordResetCompleteInput!"
+      output_type: AcceptedOutput
+      type: mutation
+    permissions:
+      - role: anonymous
+        definition: {}
+  - name: createTransfer
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "CreateTransferInput!"
+      output_type: TransferOutput
+      type: mutation
+    permissions:
+      - role: customer
+        definition: {}
+      - role: merchant
+        definition: {}
+      - role: operations
+        definition: {}
+      - role: branch_manager
+        definition: {}
+      - role: platform_admin
+        definition: {}
+      - role: super_admin
+        definition: {}
+  - name: authorizeTransaction
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "AuthorizeTransactionInput!"
+      output_type: TransferOutput
+      type: mutation
+    permissions:
+      - role: operations
+        definition: {}
+      - role: branch_manager
+        definition: {}
+      - role: platform_admin
+        definition: {}
+      - role: super_admin
+        definition: {}
+  - name: reverseTransaction
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "ReverseTransactionInput!"
+      output_type: TransferOutput
+      type: mutation
+    permissions:
+      - role: operations
+        definition: {}
+      - role: branch_manager
+        definition: {}
+      - role: platform_admin
+        definition: {}
+      - role: super_admin
+        definition: {}
+  - name: assignRole
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "AssignRoleInput!"
+      output_type: ApprovalOutput
+      type: mutation
+    permissions:
+      - role: platform_admin
+        definition: {}
+      - role: super_admin
+        definition: {}
+  - name: decideApproval
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "DecideApprovalInput!"
+      output_type: ApprovalOutput
+      type: mutation
+    permissions:
+      - role: platform_admin
+        definition: {}
+      - role: super_admin
+        definition: {}
+  - name: onboardMerchant
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "OnboardMerchantInput!"
+      output_type: MerchantOutput
+      type: mutation
+    permissions:
+      - role: merchant
+        definition: {}
+      - role: operations
+        definition: {}
+      - role: platform_admin
+        definition: {}
+      - role: super_admin
+        definition: {}
+  - name: verifyMerchant
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "VerifyMerchantInput!"
+      output_type: MerchantOutput
+      type: mutation
+    permissions:
+      - role: operations
+        definition: {}
+      - role: compliance_officer
+        definition: {}
+      - role: platform_admin
+        definition: {}
+      - role: super_admin
+        definition: {}
+  - name: collectPayment
+    definition:
+      kind: synchronous
+      handler: __HASURA_API_BASE_URL__/internal/hasura/actions
+      forward_client_headers: false
+      headers:
+        - name: X-Nusantara-Action-Secret
+          value_from_env: HASURA_ACTION_SECRET
+      arguments:
+        - name: input
+          type: "CollectPaymentInput!"
+      output_type: MerchantPaymentOutput
+      type: mutation
+    permissions:
+      - role: merchant
+        definition: {}
+      - role: operations
+        definition: {}
+      - role: platform_admin
+        definition: {}
+      - role: super_admin
+        definition: {}
+custom_types:
+  enums: []
+  input_objects: []
+  objects: []
+  scalars: []

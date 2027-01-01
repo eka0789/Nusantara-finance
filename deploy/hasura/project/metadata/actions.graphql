@@ -1,0 +1,161 @@
+scalar uuid
+scalar bigint
+scalar timestamptz
+
+input RegisterInput {
+  email: String!
+  password: String!
+}
+
+type AuthUser {
+  id: uuid!
+  email: String!
+  tenantId: String
+  status: String!
+  mfaEnabled: Boolean!
+}
+
+input LoginInput {
+  email: String!
+  password: String!
+  mfaCode: String
+  deviceLabel: String
+  deviceFingerprint: String
+}
+
+type TokenPairOutput {
+  accessToken: String!
+  refreshToken: String!
+  tokenType: String!
+  expiresIn: bigint!
+  sessionId: String!
+}
+
+input PasswordResetRequestInput {
+  email: String!
+}
+
+input PasswordResetCompleteInput {
+  token: String!
+  newPassword: String!
+}
+
+type AcceptedOutput {
+  accepted: Boolean!
+}
+
+input CreateTransferInput {
+  transactionType: String
+  sourceWalletId: uuid!
+  destinationWalletId: uuid!
+  amount: bigint!
+  description: String
+  idempotencyKey: String
+  requireAuthorization: Boolean
+}
+
+input AuthorizeTransactionInput {
+  transactionId: uuid!
+  idempotencyKey: String
+}
+
+input ReverseTransactionInput {
+  transactionId: uuid!
+  reason: String!
+  idempotencyKey: String
+}
+
+type TransferOutput {
+  id: uuid!
+  reference: String!
+  transactionType: String!
+  status: String!
+  sourceWalletId: uuid!
+  destinationWalletId: uuid!
+  amount: String!
+  feeAmount: String!
+  totalDebitAmount: String!
+  currency: String!
+  description: String
+  failureCode: String
+}
+
+input AssignRoleInput {
+  userId: uuid!
+  roleCode: String!
+  tenantId: uuid
+}
+
+input DecideApprovalInput {
+  approvalId: uuid!
+  approve: Boolean!
+}
+
+type ApprovalOutput {
+  approvalId: uuid!
+  approved: Boolean!
+}
+
+input OnboardMerchantInput {
+  businessName: String!
+  businessType: String!
+  taxId: String!
+  currency: String!
+  feeBps: Int!
+}
+
+input VerifyMerchantInput {
+  merchantId: uuid!
+  decision: String!
+  reason: String!
+}
+
+type MerchantOutput {
+  id: uuid!
+  merchantCode: String!
+  businessName: String!
+  businessType: String!
+  currency: String!
+  feeBps: Int!
+  verificationStatus: String!
+  status: String!
+}
+
+input CollectPaymentInput {
+  merchantId: uuid!
+  providerCode: String!
+  providerRef: String!
+  grossAmount: bigint!
+  idempotencyKey: String!
+  description: String
+}
+
+type MerchantPaymentOutput {
+  id: uuid!
+  reference: String!
+  merchantId: uuid!
+  grossAmount: String!
+  feeAmount: String!
+  netAmount: String!
+  currency: String!
+  status: String!
+}
+
+type Mutation {
+  register(input: RegisterInput!): AuthUser
+  login(input: LoginInput!): TokenPairOutput
+  requestPasswordReset(input: PasswordResetRequestInput!): AcceptedOutput
+  completePasswordReset(input: PasswordResetCompleteInput!): AcceptedOutput
+  createTransfer(input: CreateTransferInput!): TransferOutput
+  authorizeTransaction(input: AuthorizeTransactionInput!): TransferOutput
+  reverseTransaction(input: ReverseTransactionInput!): TransferOutput
+  assignRole(input: AssignRoleInput!): ApprovalOutput
+  decideApproval(input: DecideApprovalInput!): ApprovalOutput
+  onboardMerchant(input: OnboardMerchantInput!): MerchantOutput
+  verifyMerchant(input: VerifyMerchantInput!): MerchantOutput
+  collectPayment(input: CollectPaymentInput!): MerchantPaymentOutput
+}
+
+type Query {
+  _empty: String
+}

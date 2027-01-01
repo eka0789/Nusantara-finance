@@ -1,0 +1,101 @@
+table:
+  schema: ledger
+  name: balance_projections
+select_permissions:
+  - role: operations
+    permission:
+      columns:
+        - ledger_account_id
+        - currency
+        - normal_balance
+        - allow_negative
+        - posted_balance
+        - available_balance
+        - pending_debit
+        - pending_credit
+        - version
+        - last_journal_id
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - ledger_account_id
+        - currency
+        - normal_balance
+        - allow_negative
+        - posted_balance
+        - available_balance
+        - pending_debit
+        - pending_credit
+        - version
+        - last_journal_id
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - ledger_account_id
+        - currency
+        - normal_balance
+        - allow_negative
+        - posted_balance
+        - available_balance
+        - pending_debit
+        - pending_credit
+        - version
+        - last_journal_id
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - ledger_account_id
+        - currency
+        - normal_balance
+        - allow_negative
+        - posted_balance
+        - available_balance
+        - pending_debit
+        - pending_credit
+        - version
+        - last_journal_id
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - ledger_account_id
+        - currency
+        - normal_balance
+        - allow_negative
+        - posted_balance
+        - available_balance
+        - pending_debit
+        - pending_credit
+        - version
+        - last_journal_id
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: ledger_account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: ledger_accounts
+        column_mapping:
+          ledger_account_id: id
+  - name: last_journal
+    using:
+      manual_configuration:
+        remote_table:
+          schema: ledger
+          name: journal_transactions
+        column_mapping:
+          last_journal_id: id

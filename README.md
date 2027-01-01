@@ -101,6 +101,7 @@ flowchart TB
 | **10** | **Web Application Ecosystem (Next.js 16.5)** | Three standalone portals with HMAC-SHA256 signed `HttpOnly` session cookies, CSRF `Origin`/`Sec-Fetch-Site` protection, server-side RBAC `proxy.ts` (Next.js 16 replacement for `middleware.ts`), full HTTP security headers (`HSTS`, `CSP`, `X-Frame-Options: DENY`), ESLint 9 flat config, and clearly labeled demo fixtures. |
 | **11** | **Production Engineering & Audit** | Multi-stage **distroless** Go image (`28.8 MB`, UID 65532, no shell, binary self-healthcheck), Kubernetes (`dev`/`staging`/`prod` overlays, NetworkPolicies, Pod Security `restricted`, HPA, PDB, ExternalSecrets, CloudNativePG HA + WAL PITR, Redis HA, Strimzi Kafka HA), Helm charts, GitHub Actions CI/CD with atomic rollback, Prometheus/OTel/Grafana, DR runbook, and 6 independent audit reports (`docs/audit/`). |
 | **12** | **Notification Delivery & Kafka Outbox Relay (P2-03, P11-09 local scope)** | Password-reset email delivery via configurable SMTP relay (STARTTLS/implicit TLS, production-required), generic HTTP SMS gateway adapter, `cmd/outbox-relay` Kafka worker using idempotent `franz-go` producer with TLS + SCRAM-SHA-256/512, retry/FAILED bookkeeping retained in PostgreSQL, and kfake broker integration tests. |
+| **13** | **Hasura GraphQL Layer (v2.51.11, metadata v3)** | Self-hosted Hasura read model over PostgreSQL: 58 SELECT-only tracked tables, 403 row/column-scoped role permissions, 12 Go-backed Actions, outbox Event Trigger with idempotent delivery receipts (migration 000009), webhook auth with live session checks and server-validated `X-Hasura-Role`, generated metadata project + apply job, Compose profile, K8s/Helm manifests, smoke test, CI validation, and V2->V3 metadata migration guide ([docs/HASURA.md](docs/HASURA.md)). |
 
 ---
 
@@ -120,7 +121,13 @@ docker compose up -d --build --wait
 curl http://127.0.0.1:18080/health/live
 curl http://127.0.0.1:18080/health/ready
 curl http://127.0.0.1:18080/api/v1
+
+# Optional: start the Hasura GraphQL layer (profile "hasura", port 18081)
+docker compose --profile hasura up -d --build --wait
+node deploy/hasura/smoke-test.mjs
 ```
+
+See [docs/HASURA.md](docs/HASURA.md) for the GraphQL layer, permissions, Actions, Event Trigger, secrets, and Kubernetes/Helm deployment.
 
 ### 2. Run the Next.js Web Portals
 ```sh
@@ -228,6 +235,7 @@ cat deploy/scripts/pg-backup-restore-test.sh | docker exec -i nusantara-finance-
 - [Financial Core](docs/FINANCIAL_CORE.md) | [Transaction Engine](docs/TRANSACTION_ENGINE.md) | [Payments Integration](docs/PAYMENTS_INTEGRATION.md)
 - [Merchant Operations](docs/MERCHANT_OPERATIONS.md) | [Risk & Compliance](docs/RISK_AND_COMPLIANCE.md)
 - [Web Ecosystem](docs/WEB_ECOSYSTEM.md) | [Security Architecture](docs/SECURITY.md) | [RBAC Design](docs/RBAC.md)
+- [Hasura GraphQL Layer](docs/HASURA.md) (permissions, Actions, Event Trigger, deployment, V2->V3 metadata migration)
 
 ### Operations, Readiness & Independent Audit Reports
 - [Disaster Recovery & Rollback Runbook](docs/DISASTER_RECOVERY.md)

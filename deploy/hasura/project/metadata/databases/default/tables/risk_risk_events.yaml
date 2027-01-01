@@ -1,0 +1,136 @@
+table:
+  schema: risk
+  name: risk_events
+select_permissions:
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - event_type
+        - user_id
+        - tenant_id
+        - account_id
+        - wallet_id
+        - transaction_reference
+        - amount
+        - currency
+        - device_trusted
+        - watchlist_hit
+        - metadata
+        - occurred_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - event_type
+        - user_id
+        - tenant_id
+        - account_id
+        - wallet_id
+        - transaction_reference
+        - amount
+        - currency
+        - device_trusted
+        - watchlist_hit
+        - metadata
+        - occurred_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - event_type
+        - user_id
+        - tenant_id
+        - account_id
+        - wallet_id
+        - transaction_reference
+        - amount
+        - currency
+        - device_trusted
+        - watchlist_hit
+        - metadata
+        - occurred_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - event_type
+        - user_id
+        - tenant_id
+        - account_id
+        - wallet_id
+        - transaction_reference
+        - amount
+        - currency
+        - device_trusted
+        - watchlist_hit
+        - metadata
+        - occurred_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - event_type
+        - user_id
+        - tenant_id
+        - account_id
+        - wallet_id
+        - transaction_reference
+        - amount
+        - currency
+        - device_trusted
+        - watchlist_hit
+        - metadata
+        - occurred_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: alerts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: alerts
+        column_mapping:
+          id: risk_event_id
+  - name: decisions
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_decisions
+        column_mapping:
+          id: risk_event_id
+object_relationships:
+  - name: user
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          user_id: id
+  - name: account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: accounts
+        column_mapping:
+          account_id: id
+  - name: wallet
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          wallet_id: id

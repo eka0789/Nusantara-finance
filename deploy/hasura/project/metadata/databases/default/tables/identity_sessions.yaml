@@ -1,0 +1,195 @@
+table:
+  schema: identity
+  name: sessions
+select_permissions:
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter: {}
+      allow_aggregations: false
+  - role: customer
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: kyc_analyst
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - created_at
+        - last_seen_at
+        - expires_at
+        - revoked_at
+        - revoke_reason
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+object_relationships:
+  - name: user
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          user_id: id
+  - name: tenant
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: tenants
+        column_mapping:
+          tenant_id: id

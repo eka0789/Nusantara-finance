@@ -1,0 +1,124 @@
+table:
+  schema: merchants
+  name: merchant_users
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - merchant_id
+        - user_id
+        - role
+        - status
+        - created_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: merchant
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchants
+        column_mapping:
+          merchant_id: id
+  - name: user
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          user_id: id

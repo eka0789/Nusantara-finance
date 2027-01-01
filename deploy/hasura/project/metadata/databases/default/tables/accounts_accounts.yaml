@@ -1,0 +1,327 @@
+table:
+  schema: accounts
+  name: accounts
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter:
+        owner_user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter:
+        owner_user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: operations
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - account_number
+        - owner_user_id
+        - tenant_id
+        - account_type
+        - currency
+        - status
+        - freeze_reason
+        - frozen_at
+        - frozen_by
+        - closure_reason
+        - closure_requested_at
+        - closure_requested_by
+        - closed_at
+        - closed_by
+        - version
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: holders
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: account_holders
+        column_mapping:
+          id: account_id
+  - name: limits
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: account_limits
+        column_mapping:
+          id: account_id
+  - name: wallets
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: wallets
+        column_mapping:
+          id: account_id
+  - name: merchants
+    using:
+      manual_configuration:
+        remote_table:
+          schema: merchants
+          name: merchants
+        column_mapping:
+          id: account_id
+  - name: payment_orders
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: payment_orders
+        column_mapping:
+          id: account_id
+  - name: virtual_accounts
+    using:
+      manual_configuration:
+        remote_table:
+          schema: payments
+          name: virtual_accounts
+        column_mapping:
+          id: account_id
+  - name: risk_events
+    using:
+      manual_configuration:
+        remote_table:
+          schema: risk
+          name: risk_events
+        column_mapping:
+          id: account_id
+object_relationships:
+  - name: owner
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          owner_user_id: id

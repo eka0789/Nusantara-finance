@@ -12,6 +12,7 @@ import (
 
 	"github.com/nusantara-finance/nusantara-finance/internal/customer"
 	"github.com/nusantara-finance/nusantara-finance/internal/financial"
+	"github.com/nusantara-finance/nusantara-finance/internal/hasura"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
 	"github.com/nusantara-finance/nusantara-finance/internal/merchant"
 	"github.com/nusantara-finance/nusantara-finance/internal/notification"
@@ -157,6 +158,17 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		return nil, fmt.Errorf("initialize risk & compliance service: %w", err)
 	}
 
+	var hasuraHandler *hasura.Handler
+	if cfg.Hasura.Enabled {
+		hasuraHandler, err = hasura.NewHandler(cfg.Hasura, db.Pool(), identityService, txEngine, merchantService, log)
+		if err != nil {
+			_ = redisClient.Close()
+			db.Close()
+			return nil, fmt.Errorf("initialize hasura bridge: %w", err)
+		}
+		log.Info().Msg("hasura GraphQL bridge enabled")
+	}
+
 	router, err := NewRouter(Dependencies{
 		Config:         cfg,
 		Logger:         log,
@@ -169,6 +181,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		Payments:       paymentsService,
 		Merchant:       merchantService,
 		RiskCompliance: riskService,
+		Hasura:         hasuraHandler,
 	})
 	if err != nil {
 		_ = redisClient.Close()

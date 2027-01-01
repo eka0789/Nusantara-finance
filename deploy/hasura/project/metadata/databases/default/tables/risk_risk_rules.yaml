@@ -1,0 +1,103 @@
+table:
+  schema: risk
+  name: risk_rules
+select_permissions:
+  - role: risk_analyst
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - rule_type
+        - condition_config
+        - score_weight
+        - action
+        - priority
+        - version
+        - active
+        - updated_by
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - rule_type
+        - condition_config
+        - score_weight
+        - action
+        - priority
+        - version
+        - active
+        - updated_by
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - rule_type
+        - condition_config
+        - score_weight
+        - action
+        - priority
+        - version
+        - active
+        - updated_by
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - rule_type
+        - condition_config
+        - score_weight
+        - action
+        - priority
+        - version
+        - active
+        - updated_by
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - rule_type
+        - condition_config
+        - score_weight
+        - action
+        - priority
+        - version
+        - active
+        - updated_by
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: updater
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: users
+        column_mapping:
+          updated_by: id

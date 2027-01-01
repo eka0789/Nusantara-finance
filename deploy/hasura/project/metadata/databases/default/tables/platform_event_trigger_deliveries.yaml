@@ -1,0 +1,52 @@
+table:
+  schema: platform
+  name: event_trigger_deliveries
+select_permissions:
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - event_id
+        - trigger_name
+        - table_schema
+        - table_name
+        - operation
+        - aggregate_type
+        - aggregate_id
+        - event_type
+        - payload
+        - received_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - event_id
+        - trigger_name
+        - table_schema
+        - table_name
+        - operation
+        - aggregate_type
+        - aggregate_id
+        - event_type
+        - payload
+        - received_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - event_id
+        - trigger_name
+        - table_schema
+        - table_name
+        - operation
+        - aggregate_type
+        - aggregate_id
+        - event_type
+        - payload
+        - received_at
+      filter: {}
+      allow_aggregations: false

@@ -1,0 +1,54 @@
+table:
+  schema: identity
+  name: roles
+select_permissions:
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - description
+        - system_role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - description
+        - system_role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - code
+        - name
+        - description
+        - system_role
+        - created_at
+      filter: {}
+      allow_aggregations: false
+  - role: support_agent
+    permission:
+      columns:
+        - id
+        - code
+        - name
+      filter: {}
+      allow_aggregations: false
+array_relationships:
+  - name: user_roles
+    using:
+      manual_configuration:
+        remote_table:
+          schema: identity
+          name: user_roles
+        column_mapping:
+          id: role_id

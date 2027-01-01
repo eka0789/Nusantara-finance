@@ -1,0 +1,125 @@
+table:
+  schema: accounts
+  name: account_limits
+select_permissions:
+  - role: operations
+    permission:
+      columns:
+        - account_id
+        - currency
+        - single_debit_limit
+        - daily_debit_limit
+        - monthly_debit_limit
+        - daily_credit_limit
+        - max_balance_limit
+        - updated_by
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: finance
+    permission:
+      columns:
+        - account_id
+        - currency
+        - single_debit_limit
+        - daily_debit_limit
+        - monthly_debit_limit
+        - daily_credit_limit
+        - max_balance_limit
+        - updated_by
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: risk_analyst
+    permission:
+      columns:
+        - account_id
+        - currency
+        - single_debit_limit
+        - daily_debit_limit
+        - monthly_debit_limit
+        - daily_credit_limit
+        - max_balance_limit
+        - updated_by
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - account_id
+        - currency
+        - single_debit_limit
+        - daily_debit_limit
+        - monthly_debit_limit
+        - daily_credit_limit
+        - max_balance_limit
+        - updated_by
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - account_id
+        - currency
+        - single_debit_limit
+        - daily_debit_limit
+        - monthly_debit_limit
+        - daily_credit_limit
+        - max_balance_limit
+        - updated_by
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - account_id
+        - currency
+        - single_debit_limit
+        - daily_debit_limit
+        - monthly_debit_limit
+        - daily_credit_limit
+        - max_balance_limit
+        - updated_by
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - account_id
+        - currency
+        - single_debit_limit
+        - daily_debit_limit
+        - monthly_debit_limit
+        - daily_credit_limit
+        - max_balance_limit
+        - updated_by
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - account_id
+        - currency
+        - single_debit_limit
+        - daily_debit_limit
+        - monthly_debit_limit
+        - daily_credit_limit
+        - max_balance_limit
+        - updated_by
+        - updated_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: account
+    using:
+      manual_configuration:
+        remote_table:
+          schema: accounts
+          name: accounts
+        column_mapping:
+          account_id: id

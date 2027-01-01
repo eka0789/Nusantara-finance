@@ -1,0 +1,113 @@
+table:
+  schema: customers
+  name: consents
+select_permissions:
+  - role: customer
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - purpose
+        - version
+        - granted
+        - recorded_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: merchant
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - purpose
+        - version
+        - granted
+        - recorded_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      allow_aggregations: false
+  - role: kyc_analyst
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - purpose
+        - version
+        - granted
+        - recorded_at
+      filter: {}
+      allow_aggregations: false
+  - role: compliance_officer
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - purpose
+        - version
+        - granted
+        - recorded_at
+      filter: {}
+      allow_aggregations: false
+  - role: branch_manager
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - purpose
+        - version
+        - granted
+        - recorded_at
+      filter: {}
+      allow_aggregations: false
+  - role: auditor
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - purpose
+        - version
+        - granted
+        - recorded_at
+      filter: {}
+      allow_aggregations: false
+  - role: platform_admin
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - purpose
+        - version
+        - granted
+        - recorded_at
+      filter: {}
+      allow_aggregations: false
+  - role: super_admin
+    permission:
+      columns:
+        - id
+        - user_id
+        - tenant_id
+        - purpose
+        - version
+        - granted
+        - recorded_at
+      filter: {}
+      allow_aggregations: false
+object_relationships:
+  - name: profile
+    using:
+      manual_configuration:
+        remote_table:
+          schema: customers
+          name: profiles
+        column_mapping:
+          user_id: user_id

@@ -63,7 +63,7 @@ Executed on 2026-12-29. Only checks actually run are listed as passed.
 
 - [x] P2-01 ADR: OIDC provider versus local identity implementation ([ADR 0004](docs/ADR/0004-phase-two-identity-and-access.md))
 - [x] P2-02 Identity schema migration: users, roles, permissions, user_roles, role_permissions, sessions, devices, reset/MFA/OIDC state, approvals, audit
-- [ ] P2-03 Argon2id, login throttling, lockout, and reset token path (email/SMS delivery adapter still required)
+- [x] P2-03 Argon2id, login throttling, lockout, and reset token path **plus delivery adapters** (Phase 12): SMTP reset email with STARTTLS/implicit TLS (mandatory in production), generic HTTP SMS gateway adapter (tested; not yet bound to a user flow because `identity.users` has no phone column), enum-safe HTTP handling of delivery failures, dev-only log adapter ([details](docs/PHASE12_DELIVERY.md))
 - [x] P2-04 Access/refresh tokens, rotation/reuse detection, and revocation
 - [x] P2-05 TOTP MFA enrollment, confirmation, and replay rejection
 - [x] P2-06 Session and device management
@@ -186,40 +186,64 @@ foundation, not production-ready.
 - [x] P11-06 Disaster recovery runbook (`docs/DISASTER_RECOVERY.md`) & automated PostgreSQL backup-restore script (`deploy/scripts/pg-backup-restore-test.sh`)
 - [x] P11-07 Load / Stress / Soak harness (`internal/financial/perf_test.go`) + full 10-category local verification (`go test -p 1 -race -count=1 ./...` 15/15 packages PASS; `LOAD` 120.5 TPS p99 228.95ms; `STRESS` 104.6 TPS p99 1.20s; `SOAK` 106.2 TPS p99 428.06ms; `govulncheck` 0 vulns; `npm audit` 2 transitive `postcss` vulns documented; Trivy Go binaries 0 HIGH/CRITICAL + Alpine base 13 HIGH documented; PG backup-restore drill PASSED in 6s with 0 unbalanced currencies)
 - [x] P11-08 Production Readiness Report (`docs/PRODUCTION_READINESS_REPORT.md`) with measured baseline, explicit non-national-scale disclaimer, limitations, and unresolved production/regulatory risks
-- [ ] P11-09 Pre-launch gate (requires live cloud/partner/regulatory execution): deploy to live multi-AZ K8s, run 24h staging soak & multi-GB PITR drill, deploy Kafka outbox relay worker, harden runtime image to distroless, upgrade Next.js to `16.5.3+`, complete external pentest & BI/OJK approvals
+- [x] P11-09a **Distroless runtime image** (Phase 12): `gcr.io/distroless/static-debian12:nonroot`, 28.8 MB, UID/GID 65532, no shell, binary `healthcheck` subcommand, native preStop sleep hook, Compose/K8s/Helm aligned
+- [x] P11-09b **Kafka outbox relay worker** (Phase 12): `cmd/outbox-relay` + `internal/eventing` idempotent franz-go producer keyed by aggregate ID, TLS + SCRAM-SHA-256/512, retry/FAILED bookkeeping preserved, kfake integration tests, K8s/Helm/Compose manifests
+- [x] P11-09c **Next.js upgrade to `16.5.3`** (Phase 12): all three portals on Next.js 16.5.3 + React 19, `middleware.ts` → `proxy.ts`, ESLint 9 flat config replacing removed `next lint`; lint/typecheck/build pass, `npm audit` 0 vulnerabilities
+- [ ] P11-09d **External pre-launch gate (BLOCKED — requires live cloud/partner/regulatory execution):** deploy to live multi-AZ K8s, run 24h staging soak & multi-GB PITR drill, complete external pentest, partner contracts & BI/OJK/PPATK approvals. Engineering-side prerequisites are delivered (a–c); these steps cannot be executed on this workstation and are not claimed as done.
 
-## Phase 4: Payments and Merchants (planned)
+## Phase 12 verification log (2027-01-01)
 
-- [ ] Payment abstraction/provider interface and sandbox adapters
-- [ ] QR create/scan sandbox, virtual accounts, bills
-- [ ] Payment state machine with UNKNOWN/PENDING, timeouts, retries, compensation
-- [ ] Webhook signature verification, replay prevention, callback reconciliation
-- [ ] Merchant onboarding, tenant isolation, collection, dashboard, transactions
-- [ ] Settlement and disbursement foundations
-- [ ] Sandbox end-to-end and provider contract tests
+| Check | Command / environment | Result |
+|---|---|---|
+| Formatting / Vet / Build | `gofmt -l cmd internal migrations`, `go vet ./...`, `go build ./...` in `golang:1.27.5-bookworm` | Passed |
+| Full `-race` suite + PostgreSQL 16 + Redis 7 | `go vet ./cmd/... ./internal/...` + `go test -p 1 -race -count=1 ./cmd/... ./internal/...` on `nusantara-finance_default` with `TEST_DATABASE_URL`/`TEST_REDIS_URL` (scoped to avoid walking `apps/*/node_modules`) | Passed: 17 packages `ok`, 0 failures, 0 races; new `internal/notification`, `internal/eventing`, config tests included |
+| Notification adapters | `internal/notification` tests + live smoke | SMTP wire delivery against local fake relay, STARTTLS refusal, reset-link escaping, SMS gateway payload/headers/error handling; live HTTP register → reset request `202` → log-adapter link → complete `200` → login `200`; unknown email also `202` |
+| Kafka sink | `internal/eventing` tests with `pkg/kfake` | 2 events produced + consumed with aggregate key/headers verified; broker outage returns error within deadline |
+| Distroless image | `docker compose up -d --build --wait` | Image 28.8 MB, `User=65532:65532`, no `/bin/sh`, `migrate` exited 0, API `healthy`, `/app/api healthcheck` exit 0 |
+| Web portals | `npm run lint && npm run typecheck && npm run build && npm audit` per portal, Node 26.13.1 | All 3 PASS; Next.js `16.5.3`; 0 vulnerabilities; no deprecated middleware warning |
+| Supply chain | `npm audit --audit-level=high` | 0 vulnerabilities in all three portals |
+| Kubernetes manifests | `kubeconform -strict -ignore-missing-schemas deploy/k8s/base` | 22 resources / 9 files: 16 valid, 0 invalid, 0 errors, 6 skipped (operator CRDs without built-in schemas) |
+| Helm chart | `helm lint` + `helm template` (alpine/helm 3.16.3) | 1 chart linted, 0 failed; relay Deployment rendered alongside API/Job/Service/HPA/PDB |
 
-## Phase 5: Operations, Risk, Compliance (planned)
+## Historical roadmap checklists — reconciled 2027-01-01
 
-- [ ] Settlement batches/items and maker-checker execution
-- [ ] Reconciliation runs/items and exception handling
-- [ ] Risk/fraud rules, events, cases, explainable scoring
-- [ ] AML/screening cases and suspicious activity reporting workflow
-- [ ] Audit search/export, reporting, notifications, administration
+The checklists below were copied from the original roadmap before Phases 6–11 were built. Delivered entries are now checked with their delivering phase; only genuinely outstanding work remains `[ ]`.
 
-## Phase 6: Applications (planned)
+### Payments and Merchants (delivered in Phases 6–7)
 
-- [ ] Flutter mobile application
-- [ ] Next.js customer web portal
-- [ ] Next.js admin dashboard
-- [ ] Merchant portal
-- [ ] Frontend lint, type check, component/E2E tests
+- [x] Payment abstraction/provider interface and sandbox adapters (P6-02, P6-03)
+- [x] QR create/scan sandbox, virtual accounts, bills (P6-01/06; bills covered by payment orders)
+- [x] Payment state machine with UNKNOWN/PENDING, timeouts, retries, compensation (P6-05)
+- [x] Webhook signature verification, replay prevention, callback reconciliation (P6-04)
+- [x] Merchant onboarding, tenant isolation, collection, dashboard, transactions (P7-02)
+- [x] Settlement and disbursement foundations (P7-03)
+- [x] Sandbox end-to-end and provider contract tests (P6-06, P7-05)
 
-## Phase 7: Production Readiness (planned, requires approval)
+### Operations, Risk, Compliance (delivered in Phases 7–8, except audit/notification administration)
 
-- [ ] Kubernetes manifests and Helm charts
-- [ ] Vault/KMS and field-level encryption
-- [ ] OpenTelemetry, Prometheus, Grafana, Loki, alerts
-- [ ] Backup automation and restore drills
-- [ ] Load/stress/spike/soak tests
-- [ ] SAST/DAST/container scanning and penetration test
-- [ ] Legal, regulatory, partner, and operational approval gate
+- [x] Settlement batches/items and maker-checker execution (P7-03)
+- [x] Reconciliation runs/items and exception handling (P7-04)
+- [x] Risk/fraud rules, events, cases, explainable scoring (P8-02, P8-03)
+- [x] AML/screening cases and suspicious activity reporting workflow (P8-04)
+- [ ] Audit search/export API, notification center, and administration UI — append-only `audit.events` writer and audit admin page (demo fixture data) exist, but no audit search/export API or notification center has been implemented
+
+### Applications (delivered in Phases 9–10, plus Phase 12 tooling)
+
+- [x] Flutter mobile application (Phase 9)
+- [x] Next.js customer web portal (P10-01, now Next.js 16.5.3)
+- [x] Next.js admin dashboard (P10-02, now Next.js 16.5.3)
+- [x] Merchant portal (P10-03, now Next.js 16.5.3)
+- [x] Frontend lint and strict type check (Phase 12: ESLint 9 + `tsc --noEmit` pass on all portals; CI runs both)
+- [ ] Frontend component and E2E tests (no Vitest/Playwright suite exists yet)
+
+### Production Readiness (blueprints delivered in Phase 11, local hardening in Phase 12; external gate open)
+
+- [x] Kubernetes manifests and Helm charts (P11-02, P11-03; relay worker added in Phase 12)
+- [x] Application-level field encryption (AES-GCM PII, keyed identity hash, MFA secret encryption) and ExternalSecret/KMS blueprint (P2-09, P11-02)
+- [ ] Live HashiCorp Vault/KMS integration and key-rotation ceremony (requires a running secret manager; blueprint only)
+- [x] OpenTelemetry, Prometheus, Grafana, alerts blueprint (P11-05; no Loki/log pipeline deployed)
+- [x] Backup automation and restore drills — local `pg_dump`/`pg_restore` drill passed in 6s (P11-06); production 24h soak and multi-GB PITR drill remain in P11-09d
+- [x] Load/stress/soak tests — local single-node benchmarks passed (P11-07); 24h staging soak remains in P11-09d
+- [x] SAST (`govulncheck`), dependency audit (`npm audit`), container scanning (Trivy) (P11-07, Phase 12 npm audit 0 vulnerabilities)
+- [ ] DAST and independent external penetration test (requires deployed environment and external assessor)
+- [ ] Legal, regulatory, partner, and operational approval gate (BI/OJK/PPATK, partner contracts — external, P11-09d)

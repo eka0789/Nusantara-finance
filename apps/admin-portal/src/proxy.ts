@@ -20,7 +20,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   "/settings": "admin.manage",
 };
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // CSRF Origin / Sec-Fetch-Site check for all state-changing API routes.

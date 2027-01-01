@@ -5,9 +5,11 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/nusantara-finance/nusantara-finance/internal/app"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/buildinfo"
@@ -17,7 +19,29 @@ import (
 )
 
 func main() {
+	// Distroless runtime images have no shell or wget, so the container
+	// HEALTHCHECK invokes this binary in healthcheck mode.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
 	os.Exit(run())
+}
+
+func healthcheck() int {
+	port := os.Getenv("HTTP_PORT")
+	if port == "" {
+		port = "8080"
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port + "/health/live")
+	if err != nil {
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
 }
 
 func run() int {

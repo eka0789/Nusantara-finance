@@ -25,13 +25,26 @@ var (
 	ErrMFARequired        = errors.New("valid multi-factor code required")
 	ErrForbidden          = errors.New("forbidden")
 	ErrConflict           = errors.New("conflict")
+	ErrResetDelivery      = errors.New("password reset delivery failed")
 )
+
+// PasswordResetNotifier delivers a one-time password-reset token to the
+// account's verified email address through the configured transport.
+type PasswordResetNotifier interface {
+	NotifyPasswordReset(ctx context.Context, to, token string) error
+}
 
 // Service implements PostgreSQL-backed identity state and token flows.
 type Service struct {
-	db        *pgxpool.Pool
-	cfg       config.IdentityConfig
-	dummyHash string
+	db            *pgxpool.Pool
+	cfg           config.IdentityConfig
+	dummyHash     string
+	resetNotifier PasswordResetNotifier
+}
+
+// SetPasswordResetNotifier wires the delivery adapter used by StartPasswordReset.
+func (s *Service) SetPasswordResetNotifier(notifier PasswordResetNotifier) {
+	s.resetNotifier = notifier
 }
 
 func NewService(db *pgxpool.Pool, cfg config.IdentityConfig) (*Service, error) {
@@ -372,10 +385,14 @@ func (s *Service) AuthorizeResource(ctx context.Context, p Principal, permission
 	return nil
 }
 
-// StartPasswordReset creates a short-lived one-use reset token; it returns it only to the delivery adapter.
+// StartPasswordReset creates a short-lived one-use reset token, stores only its
+// keyed hash, and hands the raw token to the configured delivery adapter. The
+// raw token is returned to in-process callers (tests/diagnostics) but HTTP
+// handlers never echo it. Delivery failures are wrapped in ErrResetDelivery so
+// the HTTP layer can keep its account-enumeration-safe 202 response.
 func (s *Service) StartPasswordReset(ctx context.Context, email string) (string, error) {
-	var userID string
-	err := s.db.QueryRow(ctx, `SELECT id::text FROM identity.users WHERE email_normalized=$1 AND status='active'`, strings.ToLower(strings.TrimSpace(email))).Scan(&userID)
+	var userID, recipient string
+	err := s.db.QueryRow(ctx, `SELECT id::text,email FROM identity.users WHERE email_normalized=$1 AND status='active'`, strings.ToLower(strings.TrimSpace(email))).Scan(&userID, &recipient)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -389,6 +406,11 @@ func (s *Service) StartPasswordReset(ctx context.Context, email string) (string,
 	_, err = s.db.Exec(ctx, `INSERT INTO identity.password_resets(user_id,token_hash,expires_at) VALUES($1::uuid,$2,now()+interval '20 minutes')`, userID, TokenHash(s.cfg.TokenPepper, token))
 	if err != nil {
 		return "", err
+	}
+	if s.resetNotifier != nil {
+		if err := s.resetNotifier.NotifyPasswordReset(ctx, recipient, token); err != nil {
+			return "", fmt.Errorf("%w: %v", ErrResetDelivery, err)
+		}
 	}
 	return token, nil
 }

@@ -20,30 +20,31 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w \
     -X github.com/nusantara-finance/nusantara-finance/internal/platform/buildinfo.BuildTime=${BUILD_TIME}" \
     -o /out/api ./cmd/api \
  && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
-    -o /out/migrate ./cmd/migrate
+    -o /out/migrate ./cmd/migrate \
+ && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+    -o /out/outbox-relay ./cmd/outbox-relay \
+ && mkdir -p /out/var/private-kyc
 
 # ---- Runtime stage ---------------------------------------------------------
-FROM alpine:3.23
-
-RUN apk upgrade --no-cache \
- && apk add --no-cache ca-certificates tzdata \
- && addgroup -S -g 10001 app \
- && adduser -S -D -H -u 10001 -G app app \
- && mkdir -p /app \
- && chown -R 10001:10001 /app
+# Distroless static image: no shell, no package manager, only CA certificates,
+# tzdata, /etc/passwd and the nonroot user (UID/GID 65532). The API binary's
+# `healthcheck` subcommand replaces wget for the container HEALTHCHECK.
+FROM gcr.io/distroless/static-debian12:nonroot
 
 WORKDIR /app
-COPY --from=builder --chown=10001:10001 /out/api /app/api
-COPY --from=builder --chown=10001:10001 /out/migrate /app/migrate
+COPY --from=builder --chown=65532:65532 /out/api /app/api
+COPY --from=builder --chown=65532:65532 /out/migrate /app/migrate
+COPY --from=builder --chown=65532:65532 /out/outbox-relay /app/outbox-relay
+COPY --from=builder --chown=65532:65532 /out/var /app/var
 
 LABEL org.opencontainers.image.title="Nusantara Finance API" \
-      org.opencontainers.image.description="Phase 1 backend foundation for Nusantara Finance" \
+      org.opencontainers.image.description="Nusantara Finance API, migration job, and Kafka outbox relay (distroless)" \
       org.opencontainers.image.vendor="Nusantara Finance"
 
-USER 10001:10001
+USER 65532:65532
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD wget -q -O /dev/null http://127.0.0.1:8080/health/live || exit 1
+  CMD ["/app/api", "healthcheck"]
 
 ENTRYPOINT ["/app/api"]

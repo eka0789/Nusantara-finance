@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog"
 
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/httpx"
@@ -21,10 +22,11 @@ type Handler struct {
 	maxBody    int64
 	limiter    ratelimit.Limiter
 	failClosed bool
+	logger     zerolog.Logger
 }
 
-func RegisterRoutes(router *gin.RouterGroup, service *Service, maxBody int64, limiter ratelimit.Limiter, rate config.RateLimitConfig) {
-	h := &Handler{service: service, maxBody: maxBody, limiter: limiter, failClosed: rate.FailClosed}
+func RegisterRoutes(router *gin.RouterGroup, service *Service, maxBody int64, limiter ratelimit.Limiter, rate config.RateLimitConfig, logger zerolog.Logger) {
+	h := &Handler{service: service, maxBody: maxBody, limiter: limiter, failClosed: rate.FailClosed, logger: logger}
 	identity := router.Group("/identity")
 	identity.POST("/register", h.throttle("register"), h.register)
 	identity.POST("/login", h.throttle("login"), h.login)
@@ -245,6 +247,13 @@ func (h *Handler) startReset(c *gin.Context) {
 		return
 	}
 	_, err := h.service.StartPasswordReset(c.Request.Context(), in.Email)
+	if errors.Is(err, ErrResetDelivery) {
+		// Keep the response identical for existing and unknown accounts so the
+		// endpoint cannot be used to enumerate registered emails.
+		h.logger.Error().Err(err).Msg("password reset delivery failed")
+		httpx.Respond(c, 202, gin.H{"message": "If the account exists, password recovery instructions will be sent."})
+		return
+	}
 	if err != nil {
 		h.writeError(c, err)
 		return

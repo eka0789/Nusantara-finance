@@ -3,11 +3,11 @@
 [![Go](https://img.shields.io/badge/Go-1.27.5-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
-[![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Flutter](https://img.shields.io/badge/Flutter-Mobile-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-Helm%20%26%20Kustomize-326CE5?logo=kubernetes&logoColor=white)](deploy/k8s/)
 
-**Nusantara Finance** is a full-stack, production-oriented financial technology platform engineered for Indonesia's digital finance ecosystem. It combines a double-entry Go financial core backed by PostgreSQL 16 and Redis 7, three dedicated Next.js 15 web portals (**Customer Portal**, **Enterprise Admin**, and **Merchant Portal**), a **Flutter** mobile application, and Kubernetes/Helm/CI-CD production infrastructure blueprints.
+**Nusantara Finance** is a full-stack, production-oriented financial technology platform engineered for Indonesia's digital finance ecosystem. It combines a double-entry Go financial core backed by PostgreSQL 16 and Redis 7, three dedicated Next.js 16.5 web portals (**Customer Portal**, **Enterprise Admin**, and **Merchant Portal**), a **Flutter** mobile application, and Kubernetes/Helm/CI-CD production infrastructure blueprints.
 
 > **Regulatory & Business Boundary Notice:**  
 > Nusantara Finance is a financial technology software platform, **not a licensed bank or payment institution**. All external payment rails (BI-FAST, QRIS, virtual accounts, disbursements) and KYC providers run exclusively against sandbox/mock adapters. **Real-money operations remain strictly disabled** until independent third-party penetration testing, approved partner contracts, and formal Bank Indonesia (PJP/BI-FAST/QRIS), OJK, and PPATK regulatory authorizations are obtained.
@@ -16,7 +16,7 @@
 
 ## Application Showcase
 
-### Web Application Ecosystem (Next.js 15 + TypeScript + Tailwind CSS)
+### Web Application Ecosystem (Next.js 16.5 + TypeScript + Tailwind CSS)
 
 #### 1. Customer Portal (`apps/customer-portal`)
 Self-service digital banking portal featuring ledger-derived balances, accounts, wallets, validated internal transfers with confirmation dialogs, bill/QR payments, searchable statements, profile, and security settings.
@@ -51,9 +51,9 @@ Merchant operations dashboard covering collection & settlement wallet parity (Co
 flowchart TB
     subgraph Clients["Client Applications"]
         MOB["Flutter Mobile App<br/>(20 Screens, Riverpod, GoRouter)"]
-        WEB_C["Customer Portal<br/>(Next.js 15 :3001)"]
-        WEB_A["Enterprise Admin<br/>(Next.js 15 :3002)"]
-        WEB_M["Merchant Portal<br/>(Next.js 15 :3003)"]
+        WEB_C["Customer Portal<br/>(Next.js 16 :3001)"]
+        WEB_A["Enterprise Admin<br/>(Next.js 16 :3002)"]
+        WEB_M["Merchant Portal<br/>(Next.js 16 :3003)"]
     end
 
     subgraph Edge["Edge & Security Layer"]
@@ -86,7 +86,7 @@ flowchart TB
 
 ---
 
-## Core Capabilities Delivered (Phases 1–11 + Autonomous Audit)
+## Core Capabilities Delivered (Phases 1–12 + Autonomous Audit)
 
 | Phase | Domain / Milestone | Key Engineering Highlights |
 | :---: | :--- | :--- |
@@ -98,8 +98,9 @@ flowchart TB
 | **7** | **Merchant Operations & Reconciliation** | Tenant-isolated merchant onboarding, CoA `2300`/`2100` wallets, MDR collection, immutable maker-checker settlement batches verified against `ledger.journal_entries`, and automated statement reconciliation detecting duplicates, mismatches, missing, and delayed transactions. |
 | **8** | **Risk & Compliance** | Explainable deterministic risk rules (velocity, structuring, watchlist), strictly policy-constrained advisory AI (`ai_bypass_blocked = true`), immutable risk decisions & SHA-256 case evidence, AML screening, and versioned regulatory SAR reporting adapters. |
 | **9** | **Nusantara Finance Mobile (Flutter)** | Feature-first Clean Architecture, 20 screens, single-flight 401 refresh, biometric startup lock, HTTPS release guard, allowlisted deep links, offline-safe UX, and 6/6 automated widget & journey tests. |
-| **10** | **Web Application Ecosystem (Next.js 15)** | Three standalone portals with HMAC-SHA256 signed `HttpOnly` session cookies, CSRF `Origin`/`Sec-Fetch-Site` protection, server-side RBAC middleware, full HTTP security headers (`HSTS`, `CSP`, `X-Frame-Options: DENY`), and clearly labeled demo fixtures. |
-| **11** | **Production Engineering & Audit** | Multi-stage Dockerfiles (`20.1 MB` Go API image), Kubernetes (`dev`/`staging`/`prod` overlays, NetworkPolicies, Pod Security `restricted`, HPA, PDB, ExternalSecrets, CloudNativePG HA + WAL PITR, Redis HA, Strimzi Kafka HA), Helm charts, GitHub Actions CI/CD with atomic rollback, Prometheus/OTel/Grafana, DR runbook, and 6 independent audit reports (`docs/audit/`). |
+| **10** | **Web Application Ecosystem (Next.js 16.5)** | Three standalone portals with HMAC-SHA256 signed `HttpOnly` session cookies, CSRF `Origin`/`Sec-Fetch-Site` protection, server-side RBAC `proxy.ts` (Next.js 16 replacement for `middleware.ts`), full HTTP security headers (`HSTS`, `CSP`, `X-Frame-Options: DENY`), ESLint 9 flat config, and clearly labeled demo fixtures. |
+| **11** | **Production Engineering & Audit** | Multi-stage **distroless** Go image (`28.8 MB`, UID 65532, no shell, binary self-healthcheck), Kubernetes (`dev`/`staging`/`prod` overlays, NetworkPolicies, Pod Security `restricted`, HPA, PDB, ExternalSecrets, CloudNativePG HA + WAL PITR, Redis HA, Strimzi Kafka HA), Helm charts, GitHub Actions CI/CD with atomic rollback, Prometheus/OTel/Grafana, DR runbook, and 6 independent audit reports (`docs/audit/`). |
+| **12** | **Notification Delivery & Kafka Outbox Relay (P2-03, P11-09 local scope)** | Password-reset email delivery via configurable SMTP relay (STARTTLS/implicit TLS, production-required), generic HTTP SMS gateway adapter, `cmd/outbox-relay` Kafka worker using idempotent `franz-go` producer with TLS + SCRAM-SHA-256/512, retry/FAILED bookkeeping retained in PostgreSQL, and kfake broker integration tests. |
 
 ---
 
@@ -158,10 +159,10 @@ docker run --rm --network nusantara-finance_default \
 # Local Load / Stress / Soak Financial Benchmarks (with double-entry invariant verification)
 RUN_PERF_TESTS=1 go test -count=1 -v -run TestPerformanceLoadStressSoak ./internal/financial
 
-# Production builds for all 3 Next.js portals
-npm --prefix apps/customer-portal run build
-npm --prefix apps/admin-portal run build
-npm --prefix apps/merchant-portal run build
+# Lint, typecheck, audit & production builds for all 3 Next.js 16 portals
+for app in customer-portal admin-portal merchant-portal; do
+  npm --prefix apps/$app run lint && npm --prefix apps/$app run typecheck && npm --prefix apps/$app run build
+done
 
 # Flutter static analysis & critical user journey tests
 cd apps/mobile && flutter analyze && flutter test
@@ -179,13 +180,14 @@ cat deploy/scripts/pg-backup-restore-test.sh | docker exec -i nusantara-finance-
 ```text
 .
 ├── apps/
-│   ├── customer-portal/      # Next.js 15 Customer Web Portal (:3001)
-│   ├── admin-portal/         # Next.js 15 Enterprise Admin Portal (:3002)
-│   ├── merchant-portal/      # Next.js 15 Merchant Portal (:3003)
+│   ├── customer-portal/      # Next.js 16.5 Customer Web Portal (:3001)
+│   ├── admin-portal/         # Next.js 16.5 Enterprise Admin Portal (:3002)
+│   ├── merchant-portal/      # Next.js 16.5 Merchant Portal (:3003)
 │   └── mobile/               # Flutter Mobile App (20 screens, Clean Architecture)
 ├── cmd/
-│   ├── api/                  # Go API entrypoint
-│   └── migrate/              # Embedded SQL migration CLI
+│   ├── api/                  # Go API entrypoint (+ `/app/api healthcheck` for distroless)
+│   ├── migrate/              # Embedded SQL migration CLI
+│   └── outbox-relay/         # Kafka transactional-outbox relay worker (P11-09)
 ├── deploy/
 │   ├── docker/               # Reusable multi-stage Next.js Dockerfile
 │   ├── helm/                 # Helm chart (values, staging, prod, migration hook)
@@ -198,7 +200,9 @@ cat deploy/scripts/pg-backup-restore-test.sh | docker exec -i nusantara-finance-
 │   └── ...                   # Architecture, ERD, OpenAPI, Security, DR, Readiness
 ├── internal/
 │   ├── app/                  # Composition root, router, E2E integration tests
-│   ├── identity/             # IAM, JWT, MFA, RBAC, maker-checker approvals
+│   ├── identity/             # IAM, JWT, MFA, RBAC, maker-checker approvals, reset flow
+│   ├── notification/         # SMTP email + HTTP SMS gateway + reset-link notifier
+│   ├── eventing/             # Kafka outbox sink (franz-go, TLS/SASL, kfake tests)
 │   ├── customer/             # Encrypted PII profiles, consents, KYC workflows
 │   ├── financial/            # Accounts, wallets, double-entry ledger, concurrency tests
 │   ├── txengine/             # 9-state transfer engine, fees, decoupled outbox relay
@@ -209,8 +213,8 @@ cat deploy/scripts/pg-backup-restore-test.sh | docker exec -i nusantara-finance-
 │   └── platform/             # Config, DB pool, Redis, rate limit, middleware, server
 ├── migrations/               # Versioned PostgreSQL migrations (000001–000008)
 ├── .github/workflows/        # CI quality/security gates & atomic CD/rollback
-├── Dockerfile                # Multi-stage non-root Go API & migrator image
-└── docker-compose.yml        # Local PostgreSQL 16 + Redis 7 + API stack
+├── Dockerfile                # Multi-stage distroless non-root image (api, migrate, outbox-relay)
+└── docker-compose.yml        # Local PostgreSQL 16 + Redis 7 + API stack (+ `eventing` profile)
 ```
 
 ---
@@ -227,7 +231,7 @@ cat deploy/scripts/pg-backup-restore-test.sh | docker exec -i nusantara-finance-
 
 ### Operations, Readiness & Independent Audit Reports
 - [Disaster Recovery & Rollback Runbook](docs/DISASTER_RECOVERY.md)
-- [Production Readiness Report](docs/PRODUCTION_READINESS_REPORT.md)
+- [Production Readiness Report](docs/PRODUCTION_READINESS_REPORT.md) | [Phase 12 Delivery & Verification Log](docs/PHASE12_DELIVERY.md)
 - **Independent Engineering Audit (`docs/audit/`):**
   - [Architecture Audit](docs/audit/ARCHITECTURE_AUDIT.md)
   - [Security Audit](docs/audit/SECURITY_AUDIT.md)

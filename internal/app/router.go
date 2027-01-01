@@ -85,7 +85,7 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	}
 	apiV1.GET("", info)
 	if deps.Identity != nil {
-		identity.RegisterRoutes(apiV1, deps.Identity, deps.Config.HTTP.MaxBodyBytes, deps.RateLimiter, deps.Config.RateLimit)
+		identity.RegisterRoutes(apiV1, deps.Identity, deps.Config.HTTP.MaxBodyBytes, deps.RateLimiter, deps.Config.RateLimit, deps.Logger)
 	}
 	if deps.Customer != nil {
 		customer.RegisterRoutes(apiV1, deps.Customer, deps.Identity, deps.Config.HTTP.MaxBodyBytes, deps.Config.Customer.UploadMaxBytes)

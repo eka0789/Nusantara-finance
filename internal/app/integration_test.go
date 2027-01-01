@@ -306,9 +306,14 @@ func TestIntegrationMigrationsApplicationAndDependencies(t *testing.T) {
 	if _, err = application.Identity().Login(ctx, second.Email, "integration-password-strong-1", "", "", "", "", ""); !errors.Is(err, identity.ErrLocked) {
 		t.Fatalf("account lockout missing: %v", err)
 	}
+	capture := &captureResetNotifier{}
+	application.Identity().SetPasswordResetNotifier(capture)
 	resetToken, err := application.Identity().StartPasswordReset(ctx, second.Email)
 	if err != nil || resetToken == "" {
 		t.Fatalf("start password reset: empty=%v err=%v", resetToken == "", err)
+	}
+	if capture.to != second.Email || capture.token != resetToken {
+		t.Fatalf("delivery adapter did not receive reset token for %q (to=%q tokenMatch=%v)", second.Email, capture.to, capture.token == resetToken)
 	}
 	if err = application.Identity().CompletePasswordReset(ctx, resetToken, "replacement-password-strong-2"); err != nil {
 		t.Fatalf("complete password reset: %v", err)
@@ -967,6 +972,11 @@ func integrationConfig(databaseURL, redisURL string) config.Config {
 			UploadMaxBytes:   10 << 20,
 			UploadURLTTL:     5 * time.Minute,
 		},
+		Notification: config.NotificationConfig{
+			ResetURLBase:    "http://localhost:3001/reset-password",
+			DeliveryTimeout: 5 * time.Second,
+			Email:           config.NotificationEmailConfig{Mode: "log"},
+		},
 	}
 }
 
@@ -1091,4 +1101,15 @@ func testTOTP(secret string, now time.Time) string {
 	offset := sum[len(sum)-1] & 15
 	value := (uint32(sum[offset])&127)<<24 | uint32(sum[offset+1])<<16 | uint32(sum[offset+2])<<8 | uint32(sum[offset+3])
 	return fmt.Sprintf("%06d", value%1_000_000)
+}
+
+type captureResetNotifier struct {
+	to    string
+	token string
+}
+
+func (c *captureResetNotifier) NotifyPasswordReset(_ context.Context, to, token string) error {
+	c.to = to
+	c.token = token
+	return nil
 }

@@ -168,11 +168,58 @@ services:
       - no-new-privileges:true
     stop_grace_period: 20s
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health/ready || exit 1"]
+      # Distroless runtime has no shell/wget; the API binary probes itself.
+      test: ["CMD", "/app/api", "healthcheck"]
       interval: 10s
       timeout: 3s
       retries: 5
       start_period: 5s
+
+  # Kafka outbox relay worker (optional local profile: `docker compose --profile eventing up`).
+  # Set KAFKA_BROKERS in .env to a reachable Kafka/Redpanda bootstrap address.
+  outbox-relay:
+    profiles: ["eventing"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME:-unknown}
+    image: nusantara-finance-api:local
+    entrypoint: ["/app/outbox-relay"]
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      <<: *app-environment
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-}
+      KAFKA_OUTBOX_TOPIC: ${KAFKA_OUTBOX_TOPIC:-nusantara.outbox.v1}
+      KAFKA_CLIENT_ID: ${KAFKA_CLIENT_ID:-nusantara-outbox-relay}
+      KAFKA_TLS_ENABLED: ${KAFKA_TLS_ENABLED:-false}
+      KAFKA_TLS_CA_FILE: ${KAFKA_TLS_CA_FILE:-}
+      KAFKA_SASL_MECHANISM: ${KAFKA_SASL_MECHANISM:-}
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-}
+      OUTBOX_RELAY_INTERVAL: ${OUTBOX_RELAY_INTERVAL:-2s}
+      OUTBOX_RELAY_BATCH_SIZE: ${OUTBOX_RELAY_BATCH_SIZE:-50}
+      OUTBOX_RELAY_MAX_ATTEMPTS: ${OUTBOX_RELAY_MAX_ATTEMPTS:-5}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    healthcheck:
+      disable: true
 
 volumes:
   postgres_data:

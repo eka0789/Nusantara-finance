@@ -4,6 +4,7 @@ namespace: nusantara-finance
 resources:
   - namespace.yaml
   - deployment-api.yaml
+  - deployment-outbox-relay.yaml
   - hpa.yaml
   - network-policies.yaml
   - external-secrets.yaml

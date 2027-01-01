@@ -14,8 +14,41 @@ env:
   LOG_LEVEL: info
   RATE_LIMIT_ENABLED: "true"
   RATE_LIMIT_FAIL_CLOSED: "true"
+  KYC_PRIVATE_OBJECT_ROOT: /tmp/private-kyc
+  NOTIFICATION_EMAIL_MODE: smtp
+  NOTIFICATION_SMTP_HOST: smtp.internal.example
+  NOTIFICATION_SMTP_PORT: "587"
+  NOTIFICATION_SMTP_FROM: no-reply@nusantara-finance.example
+  NOTIFICATION_SMTP_TLS: starttls
+  NOTIFICATION_RESET_URL: https://app.nusantara-finance.example/reset-password
 
 secretName: nusantara-api-secrets
+
+# Kafka transactional-outbox relay worker (same image, /app/outbox-relay).
+outboxRelay:
+  enabled: true
+  replicaCount: 2
+  kafkaClusterCASecret: kafka-ha-cluster-ca-cert
+  env:
+    KAFKA_BROKERS: kafka-ha-kafka-bootstrap:9092
+    KAFKA_OUTBOX_TOPIC: nusantara.outbox.v1
+    KAFKA_CLIENT_ID: nusantara-outbox-relay
+    KAFKA_TLS_ENABLED: "true"
+    KAFKA_TLS_CA_FILE: /etc/kafka/ca/ca.crt
+    KAFKA_SASL_MECHANISM: scram-sha-512
+    OUTBOX_RELAY_INTERVAL: 2s
+    OUTBOX_RELAY_BATCH_SIZE: "50"
+    OUTBOX_RELAY_MAX_ATTEMPTS: "5"
+  secretEnv:
+    KAFKA_SASL_USERNAME: KAFKA_SASL_USERNAME
+    KAFKA_SASL_PASSWORD: KAFKA_SASL_PASSWORD
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
 
 autoscaling:
   enabled: true

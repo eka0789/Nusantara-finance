@@ -1,0 +1,151 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nusantara-outbox-relay
+  namespace: nusantara-finance
+  labels:
+    app: nusantara-outbox-relay
+    app.kubernetes.io/name: nusantara-outbox-relay
+    app.kubernetes.io/component: eventing
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: nusantara-outbox-relay
+  template:
+    metadata:
+      labels:
+        app: nusantara-outbox-relay
+        app.kubernetes.io/name: nusantara-outbox-relay
+        app.kubernetes.io/component: eventing
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: nusantara-outbox-relay
+      containers:
+        - name: outbox-relay
+          image: ghcr.io/nusantara-finance/api:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/outbox-relay"]
+          envFrom:
+            - configMapRef:
+                name: nusantara-api-config
+            - secretRef:
+                name: nusantara-api-secrets
+          env:
+            - name: APP_ENV
+              value: "production"
+            - name: DB_AUTO_MIGRATE
+              value: "false"
+            - name: KAFKA_BROKERS
+              value: "kafka-ha-kafka-bootstrap:9092"
+            - name: KAFKA_OUTBOX_TOPIC
+              value: "nusantara.outbox.v1"
+            - name: KAFKA_CLIENT_ID
+              value: "nusantara-outbox-relay"
+            - name: KAFKA_TLS_ENABLED
+              value: "true"
+            - name: KAFKA_TLS_CA_FILE
+              value: "/etc/kafka/ca/ca.crt"
+            - name: KAFKA_SASL_MECHANISM
+              value: "scram-sha-512"
+            - name: KAFKA_SASL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: nusantara-api-secrets
+                  key: KAFKA_SASL_USERNAME
+            - name: KAFKA_SASL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nusantara-api-secrets
+                  key: KAFKA_SASL_PASSWORD
+            - name: OUTBOX_RELAY_INTERVAL
+              value: "2s"
+            - name: OUTBOX_RELAY_BATCH_SIZE
+              value: "50"
+            - name: OUTBOX_RELAY_MAX_ATTEMPTS
+              value: "5"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: kafka-cluster-ca
+              mountPath: /etc/kafka/ca
+              readOnly: true
+      volumes:
+        - name: kafka-cluster-ca
+          secret:
+            secretName: kafka-ha-cluster-ca-cert
+            items:
+              - key: ca.crt
+                path: ca.crt
+---
+# The relay only needs PostgreSQL, Kafka, and DNS. It accepts no inbound traffic.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nusantara-outbox-relay-policy
+  namespace: nusantara-finance
+spec:
+  podSelector:
+    matchLabels:
+      app: nusantara-outbox-relay
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: postgres-ha
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              strimzi.io/cluster: kafka-ha
+      ports:
+        - protocol: TCP
+          port: 9092
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

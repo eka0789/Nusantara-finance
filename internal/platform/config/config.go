@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"strconv"
@@ -21,14 +22,58 @@ const (
 
 // Config is the complete, validated runtime configuration for the API.
 type Config struct {
-	App       AppConfig
-	HTTP      HTTPConfig
-	Health    HealthConfig
-	Database  DatabaseConfig
-	Redis     RedisConfig
-	RateLimit RateLimitConfig
-	Identity  IdentityConfig
-	Customer  CustomerConfig
+	App          AppConfig
+	HTTP         HTTPConfig
+	Health       HealthConfig
+	Database     DatabaseConfig
+	Redis        RedisConfig
+	RateLimit    RateLimitConfig
+	Identity     IdentityConfig
+	Customer     CustomerConfig
+	Notification NotificationConfig
+	Outbox       OutboxConfig
+}
+
+// NotificationConfig controls transactional message delivery.
+type NotificationConfig struct {
+	ResetURLBase    string
+	DeliveryTimeout time.Duration
+	Email           NotificationEmailConfig
+	SMS             NotificationSMSConfig
+}
+
+// NotificationEmailConfig selects the password-reset email transport. Mode is
+// "log" for local development or "smtp" for an operator-supplied SMTP relay.
+type NotificationEmailConfig struct {
+	Mode         string
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
+	SMTPTLS      string
+}
+
+// NotificationSMSConfig configures the optional HTTP SMS gateway adapter.
+type NotificationSMSConfig struct {
+	GatewayURL string
+	APIKey     string
+	SenderID   string
+}
+
+// OutboxConfig controls the Kafka transactional-outbox relay worker.
+type OutboxConfig struct {
+	KafkaBrokers  []string
+	KafkaTopic    string
+	ClientID      string
+	Interval      time.Duration
+	BatchSize     int
+	MaxAttempts   int
+	KafkaTLS      bool
+	KafkaTLSCA    string
+	SASLMechanism string
+	SASLUsername  string
+	SASLPassword  string
 }
 
 // CustomerConfig controls encrypted customer PII and private KYC file storage.
@@ -240,6 +285,37 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 			UploadMaxBytes:   int64Value(lookup, "KYC_UPLOAD_MAX_BYTES", 10<<20, &errs),
 			UploadURLTTL:     duration(lookup, "KYC_UPLOAD_URL_TTL", 5*time.Minute, &errs),
 		},
+		Notification: NotificationConfig{
+			ResetURLBase:    get("NOTIFICATION_RESET_URL", "http://localhost:3001/reset-password"),
+			DeliveryTimeout: duration(lookup, "NOTIFICATION_DELIVERY_TIMEOUT", 10*time.Second, &errs),
+			Email: NotificationEmailConfig{
+				Mode:         strings.ToLower(get("NOTIFICATION_EMAIL_MODE", "log")),
+				SMTPHost:     get("NOTIFICATION_SMTP_HOST", ""),
+				SMTPPort:     integer(lookup, "NOTIFICATION_SMTP_PORT", 587, &errs),
+				SMTPUsername: get("NOTIFICATION_SMTP_USERNAME", ""),
+				SMTPPassword: get("NOTIFICATION_SMTP_PASSWORD", ""),
+				SMTPFrom:     get("NOTIFICATION_SMTP_FROM", ""),
+				SMTPTLS:      strings.ToLower(get("NOTIFICATION_SMTP_TLS", "starttls")),
+			},
+			SMS: NotificationSMSConfig{
+				GatewayURL: get("NOTIFICATION_SMS_GATEWAY_URL", ""),
+				APIKey:     get("NOTIFICATION_SMS_API_KEY", ""),
+				SenderID:   get("NOTIFICATION_SMS_SENDER", ""),
+			},
+		},
+		Outbox: OutboxConfig{
+			KafkaBrokers:  csv(get("KAFKA_BROKERS", "")),
+			KafkaTopic:    get("KAFKA_OUTBOX_TOPIC", "nusantara.outbox.v1"),
+			ClientID:      get("KAFKA_CLIENT_ID", "nusantara-outbox-relay"),
+			Interval:      duration(lookup, "OUTBOX_RELAY_INTERVAL", 2*time.Second, &errs),
+			BatchSize:     integer(lookup, "OUTBOX_RELAY_BATCH_SIZE", 50, &errs),
+			MaxAttempts:   integer(lookup, "OUTBOX_RELAY_MAX_ATTEMPTS", 5, &errs),
+			KafkaTLS:      boolean(lookup, "KAFKA_TLS_ENABLED", false, &errs),
+			KafkaTLSCA:    get("KAFKA_TLS_CA_FILE", ""),
+			SASLMechanism: strings.ToLower(get("KAFKA_SASL_MECHANISM", "")),
+			SASLUsername:  get("KAFKA_SASL_USERNAME", ""),
+			SASLPassword:  get("KAFKA_SASL_PASSWORD", ""),
+		},
 	}
 
 	cfg.HTTP.TrustedProxies = csv(get("HTTP_TRUSTED_PROXIES", ""))
@@ -432,6 +508,98 @@ func validate(cfg *Config, errs *[]error) {
 	}
 	if cfg.App.IsProduction() && strings.HasPrefix(cfg.Customer.PIIEncryptionKey, "development-only-") {
 		*errs = append(*errs, fmt.Errorf("CUSTOMER_PII_ENCRYPTION_KEY must be set to a production secret"))
+	}
+
+	if cfg.Notification.DeliveryTimeout < time.Second || cfg.Notification.DeliveryTimeout > 2*time.Minute {
+		*errs = append(*errs, fmt.Errorf("NOTIFICATION_DELIVERY_TIMEOUT must be between 1s and 2m"))
+	}
+	email := cfg.Notification.Email
+	switch email.Mode {
+	case "log", "smtp":
+	default:
+		*errs = append(*errs, fmt.Errorf("NOTIFICATION_EMAIL_MODE must be log or smtp"))
+	}
+	if cfg.App.IsProduction() && email.Mode != "smtp" {
+		*errs = append(*errs, fmt.Errorf("NOTIFICATION_EMAIL_MODE=smtp is required in production"))
+	}
+	resetURL, resetErr := url.Parse(cfg.Notification.ResetURLBase)
+	if resetErr != nil || resetURL.Host == "" || (resetURL.Scheme != "http" && resetURL.Scheme != "https") {
+		*errs = append(*errs, fmt.Errorf("NOTIFICATION_RESET_URL must be an absolute http(s) URL"))
+	} else if cfg.App.IsProduction() && resetURL.Scheme != "https" {
+		*errs = append(*errs, fmt.Errorf("NOTIFICATION_RESET_URL must use https in production"))
+	}
+	if email.Mode == "smtp" {
+		if email.SMTPHost == "" {
+			*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMTP_HOST is required when NOTIFICATION_EMAIL_MODE=smtp"))
+		}
+		if email.SMTPPort < 1 || email.SMTPPort > 65535 {
+			*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMTP_PORT must be between 1 and 65535"))
+		}
+		if _, err := mail.ParseAddress(email.SMTPFrom); err != nil {
+			*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMTP_FROM must be a valid email address"))
+		}
+		if email.SMTPUsername != "" && email.SMTPPassword == "" {
+			*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMTP_PASSWORD is required when NOTIFICATION_SMTP_USERNAME is set"))
+		}
+		if email.SMTPUsername == "" && email.SMTPPassword != "" {
+			*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMTP_USERNAME is required when NOTIFICATION_SMTP_PASSWORD is set"))
+		}
+		switch email.SMTPTLS {
+		case "starttls", "tls":
+		case "none":
+			if cfg.App.IsProduction() {
+				*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMTP_TLS=none is not allowed in production"))
+			}
+		default:
+			*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMTP_TLS must be starttls, tls, or none"))
+		}
+	}
+	if raw := cfg.Notification.SMS.GatewayURL; raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMS_GATEWAY_URL must be an absolute http(s) URL"))
+		} else if cfg.App.IsProduction() && u.Scheme != "https" {
+			*errs = append(*errs, fmt.Errorf("NOTIFICATION_SMS_GATEWAY_URL must use https in production"))
+		}
+	}
+
+	if cfg.Outbox.KafkaTopic == "" {
+		*errs = append(*errs, fmt.Errorf("KAFKA_OUTBOX_TOPIC must not be empty"))
+	}
+	if cfg.Outbox.ClientID == "" {
+		*errs = append(*errs, fmt.Errorf("KAFKA_CLIENT_ID must not be empty"))
+	}
+	for _, broker := range cfg.Outbox.KafkaBrokers {
+		if _, _, err := net.SplitHostPort(broker); err != nil {
+			*errs = append(*errs, fmt.Errorf("KAFKA_BROKERS entry %q must be host:port", broker))
+		}
+	}
+	if cfg.Outbox.Interval < 100*time.Millisecond || cfg.Outbox.Interval > 5*time.Minute {
+		*errs = append(*errs, fmt.Errorf("OUTBOX_RELAY_INTERVAL must be between 100ms and 5m"))
+	}
+	if cfg.Outbox.BatchSize < 1 || cfg.Outbox.BatchSize > 500 {
+		*errs = append(*errs, fmt.Errorf("OUTBOX_RELAY_BATCH_SIZE must be between 1 and 500"))
+	}
+	if cfg.Outbox.MaxAttempts < 1 || cfg.Outbox.MaxAttempts > 50 {
+		*errs = append(*errs, fmt.Errorf("OUTBOX_RELAY_MAX_ATTEMPTS must be between 1 and 50"))
+	}
+	if cfg.Outbox.KafkaTLSCA != "" && !cfg.Outbox.KafkaTLS {
+		*errs = append(*errs, fmt.Errorf("KAFKA_TLS_ENABLED=true is required when KAFKA_TLS_CA_FILE is set"))
+	}
+	switch cfg.Outbox.SASLMechanism {
+	case "":
+		if cfg.Outbox.SASLUsername != "" || cfg.Outbox.SASLPassword != "" {
+			*errs = append(*errs, fmt.Errorf("KAFKA_SASL_MECHANISM is required when Kafka SASL credentials are set"))
+		}
+	case "scram-sha-256", "scram-sha-512", "plain":
+		if cfg.Outbox.SASLUsername == "" || cfg.Outbox.SASLPassword == "" {
+			*errs = append(*errs, fmt.Errorf("KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD are required when KAFKA_SASL_MECHANISM is set"))
+		}
+		if cfg.App.IsProduction() && (!cfg.Outbox.KafkaTLS || cfg.Outbox.SASLMechanism == "plain") {
+			*errs = append(*errs, fmt.Errorf("Kafka in production requires KAFKA_TLS_ENABLED=true and a SCRAM SASL mechanism (plain is not allowed)"))
+		}
+	default:
+		*errs = append(*errs, fmt.Errorf("KAFKA_SASL_MECHANISM must be scram-sha-256, scram-sha-512, or plain"))
 	}
 }
 

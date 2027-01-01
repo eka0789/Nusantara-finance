@@ -31,3 +31,4 @@ apps/mobile/.flutter-plugins-dependencies
 **/node_modules/
 **/.next/
 **/out/
+**/*.tsbuildinfo

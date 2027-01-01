@@ -44,50 +44,67 @@ func TestLoadDefaults(t *testing.T) {
 	if len(cfg.HTTP.CORSAllowedOrigins) != 0 || len(cfg.HTTP.TrustedProxies) != 0 {
 		t.Fatalf("expected no CORS origins or trusted proxies by default")
 	}
+	if cfg.Notification.Email.Mode != "log" || cfg.Notification.DeliveryTimeout != 10*time.Second {
+		t.Fatalf("unexpected notification defaults: %+v", cfg.Notification)
+	}
+	if cfg.Outbox.KafkaTopic != "nusantara.outbox.v1" || cfg.Outbox.Interval != 2*time.Second || cfg.Outbox.BatchSize != 50 || len(cfg.Outbox.KafkaBrokers) != 0 {
+		t.Fatalf("unexpected outbox defaults: %+v", cfg.Outbox)
+	}
 }
 
 func TestLoadOverridesAndConnectionStringEscaping(t *testing.T) {
 	values := map[string]string{
-		"APP_ENV":                     "production",
-		"IDENTITY_JWT_SECRET":         "test-production-signing-secret-at-least-32-bytes",
-		"IDENTITY_TOKEN_PEPPER":       "test-production-token-pepper-at-least-16-bytes",
-		"IDENTITY_MFA_ENCRYPTION_KEY": "test-production-mfa-encryption-secret",
-		"LOG_LEVEL":                   "warn",
-		"HTTP_HOST":                   "127.0.0.1",
-		"HTTP_PORT":                   "9090",
-		"HTTP_MAX_BODY_BYTES":         "2048",
-		"HTTP_TRUSTED_PROXIES":        "10.0.0.0/8, 192.168.1.10",
-		"HTTP_CORS_ALLOWED_ORIGINS":   "https://app.example.com, https://admin.example.com:8443",
-		"STARTUP_TIMEOUT":             "9s",
-		"HEALTH_CHECK_TIMEOUT":        "750ms",
-		"DB_HOST":                     "db.internal",
-		"DB_PORT":                     "5432",
-		"DB_NAME":                     "finance",
-		"DB_USER":                     "api user",
-		"DB_PASSWORD":                 "p@ss:/word?#",
-		"DB_SSLMODE":                  "verify-full",
-		"DB_MAX_CONNS":                "30",
-		"DB_MIN_CONNS":                "3",
-		"DB_MAX_CONN_LIFETIME":        "1h",
-		"DB_MAX_CONN_IDLE_TIME":       "2m",
-		"DB_CONNECT_TIMEOUT":          "4s",
-		"REDIS_ADDR":                  "redis.internal:6379",
-		"REDIS_USERNAME":              "app",
-		"REDIS_PASSWORD":              "redis-secret",
-		"REDIS_DB":                    "2",
-		"REDIS_TLS":                   "true",
-		"REDIS_CONNECT_TIMEOUT":       "1s",
-		"REDIS_READ_TIMEOUT":          "1500ms",
-		"REDIS_WRITE_TIMEOUT":         "2s",
-		"RATE_LIMIT_ENABLED":          "false",
-		"RATE_LIMIT_REQUESTS":         "9",
-		"RATE_LIMIT_WINDOW":           "30s",
-		"RATE_LIMIT_FAIL_CLOSED":      "false",
-		"RATE_LIMIT_KEY_PREFIX":       "custom:",
-		"CUSTOMER_PII_ENCRYPTION_KEY": "test-production-pii-encryption-key-32-bytes",
-		"KYC_PRIVATE_OBJECT_ROOT":     "/var/lib/nusantara/private-kyc",
-		"KYC_UPLOAD_MAX_BYTES":        "5242880",
-		"KYC_UPLOAD_URL_TTL":          "2m",
+		"APP_ENV":                      "production",
+		"IDENTITY_JWT_SECRET":          "test-production-signing-secret-at-least-32-bytes",
+		"IDENTITY_TOKEN_PEPPER":        "test-production-token-pepper-at-least-16-bytes",
+		"IDENTITY_MFA_ENCRYPTION_KEY":  "test-production-mfa-encryption-secret",
+		"LOG_LEVEL":                    "warn",
+		"HTTP_HOST":                    "127.0.0.1",
+		"HTTP_PORT":                    "9090",
+		"HTTP_MAX_BODY_BYTES":          "2048",
+		"HTTP_TRUSTED_PROXIES":         "10.0.0.0/8, 192.168.1.10",
+		"HTTP_CORS_ALLOWED_ORIGINS":    "https://app.example.com, https://admin.example.com:8443",
+		"STARTUP_TIMEOUT":              "9s",
+		"HEALTH_CHECK_TIMEOUT":         "750ms",
+		"DB_HOST":                      "db.internal",
+		"DB_PORT":                      "5432",
+		"DB_NAME":                      "finance",
+		"DB_USER":                      "api user",
+		"DB_PASSWORD":                  "p@ss:/word?#",
+		"DB_SSLMODE":                   "verify-full",
+		"DB_MAX_CONNS":                 "30",
+		"DB_MIN_CONNS":                 "3",
+		"DB_MAX_CONN_LIFETIME":         "1h",
+		"DB_MAX_CONN_IDLE_TIME":        "2m",
+		"DB_CONNECT_TIMEOUT":           "4s",
+		"REDIS_ADDR":                   "redis.internal:6379",
+		"REDIS_USERNAME":               "app",
+		"REDIS_PASSWORD":               "redis-secret",
+		"REDIS_DB":                     "2",
+		"REDIS_TLS":                    "true",
+		"REDIS_CONNECT_TIMEOUT":        "1s",
+		"REDIS_READ_TIMEOUT":           "1500ms",
+		"REDIS_WRITE_TIMEOUT":          "2s",
+		"RATE_LIMIT_ENABLED":           "false",
+		"RATE_LIMIT_REQUESTS":          "9",
+		"RATE_LIMIT_WINDOW":            "30s",
+		"RATE_LIMIT_FAIL_CLOSED":       "false",
+		"RATE_LIMIT_KEY_PREFIX":        "custom:",
+		"CUSTOMER_PII_ENCRYPTION_KEY":  "test-production-pii-encryption-key-32-bytes",
+		"KYC_PRIVATE_OBJECT_ROOT":      "/var/lib/nusantara/private-kyc",
+		"KYC_UPLOAD_MAX_BYTES":         "5242880",
+		"KYC_UPLOAD_URL_TTL":           "2m",
+		"NOTIFICATION_EMAIL_MODE":      "smtp",
+		"NOTIFICATION_SMTP_HOST":       "smtp.example.com",
+		"NOTIFICATION_SMTP_PORT":       "465",
+		"NOTIFICATION_SMTP_USERNAME":   "mailer",
+		"NOTIFICATION_SMTP_PASSWORD":   "smtp-secret",
+		"NOTIFICATION_SMTP_FROM":       "no-reply@example.com",
+		"NOTIFICATION_SMTP_TLS":        "tls",
+		"NOTIFICATION_RESET_URL":       "https://app.example.com/reset-password",
+		"NOTIFICATION_SMS_GATEWAY_URL": "https://sms.example.com/send",
+		"KAFKA_BROKERS":                "kafka-0.internal:9092, kafka-1.internal:9092",
+		"OUTBOX_RELAY_BATCH_SIZE":      "25",
 	}
 
 	cfg, err := load(mapLookup(values))
@@ -130,6 +147,12 @@ func TestLoadOverridesAndConnectionStringEscaping(t *testing.T) {
 	if cfg.Customer.UploadMaxBytes != 5242880 || cfg.Customer.UploadURLTTL != 2*time.Minute || cfg.Customer.ObjectRoot != "/var/lib/nusantara/private-kyc" {
 		t.Fatalf("unexpected customer config: %+v", cfg.Customer)
 	}
+	if cfg.Notification.Email.Mode != "smtp" || cfg.Notification.Email.SMTPPort != 465 || cfg.Notification.Email.SMTPTLS != "tls" || cfg.Notification.SMS.GatewayURL != "https://sms.example.com/send" {
+		t.Fatalf("unexpected notification config: %+v", cfg.Notification)
+	}
+	if len(cfg.Outbox.KafkaBrokers) != 2 || cfg.Outbox.KafkaBrokers[1] != "kafka-1.internal:9092" || cfg.Outbox.BatchSize != 25 {
+		t.Fatalf("unexpected outbox config: %+v", cfg.Outbox)
+	}
 }
 
 func TestLoadURLsTakePrecedence(t *testing.T) {
@@ -144,6 +167,10 @@ func TestLoadURLsTakePrecedence(t *testing.T) {
 		"DB_SSLMODE":                  "disable",
 		"REDIS_ADDR":                  "not-a-host-port",
 		"RATE_LIMIT_ENABLED":          "false",
+		"NOTIFICATION_EMAIL_MODE":     "smtp",
+		"NOTIFICATION_SMTP_HOST":      "smtp.example.com",
+		"NOTIFICATION_SMTP_FROM":      "no-reply@example.com",
+		"NOTIFICATION_RESET_URL":      "https://app.example.com/reset-password",
 	}
 	cfg, err := load(mapLookup(values))
 	if err != nil {
@@ -194,6 +221,24 @@ func TestLoadRejectsInvalidConfiguration(t *testing.T) {
 		{"zero rate limit", map[string]string{"RATE_LIMIT_REQUESTS": "0"}, "RATE_LIMIT_REQUESTS"},
 		{"too short rate window", map[string]string{"RATE_LIMIT_WINDOW": "500ms"}, "RATE_LIMIT_WINDOW"},
 		{"bad rate bool", map[string]string{"RATE_LIMIT_ENABLED": "perhaps"}, "RATE_LIMIT_ENABLED"},
+		{"bad email mode", map[string]string{"NOTIFICATION_EMAIL_MODE": "carrier-pigeon"}, "NOTIFICATION_EMAIL_MODE"},
+		{"smtp mode missing host", map[string]string{"NOTIFICATION_EMAIL_MODE": "smtp", "NOTIFICATION_SMTP_FROM": "no-reply@example.com"}, "NOTIFICATION_SMTP_HOST"},
+		{"smtp mode invalid from", map[string]string{"NOTIFICATION_EMAIL_MODE": "smtp", "NOTIFICATION_SMTP_HOST": "smtp.example.com", "NOTIFICATION_SMTP_FROM": "not-an-address"}, "NOTIFICATION_SMTP_FROM"},
+		{"smtp bad tls", map[string]string{"NOTIFICATION_EMAIL_MODE": "smtp", "NOTIFICATION_SMTP_HOST": "smtp.example.com", "NOTIFICATION_SMTP_FROM": "no-reply@example.com", "NOTIFICATION_SMTP_TLS": "ssl2"}, "NOTIFICATION_SMTP_TLS"},
+		{"smtp password without username", map[string]string{"NOTIFICATION_EMAIL_MODE": "smtp", "NOTIFICATION_SMTP_HOST": "smtp.example.com", "NOTIFICATION_SMTP_FROM": "no-reply@example.com", "NOTIFICATION_SMTP_PASSWORD": "secret"}, "NOTIFICATION_SMTP_PASSWORD"},
+		{"bad reset url", map[string]string{"NOTIFICATION_RESET_URL": "not-a-url"}, "NOTIFICATION_RESET_URL"},
+		{"bad sms gateway url", map[string]string{"NOTIFICATION_SMS_GATEWAY_URL": "ftp://sms.example.com"}, "NOTIFICATION_SMS_GATEWAY_URL"},
+		{"production log email mode", map[string]string{"APP_ENV": "production", "DB_SSLMODE": "require", "REDIS_TLS": "true", "IDENTITY_JWT_SECRET": "test-production-signing-secret-at-least-32-bytes", "IDENTITY_TOKEN_PEPPER": "test-production-token-pepper-at-least-16-bytes", "IDENTITY_MFA_ENCRYPTION_KEY": "test-production-mfa-encryption-secret", "CUSTOMER_PII_ENCRYPTION_KEY": "test-production-pii-encryption-key-32-bytes"}, "NOTIFICATION_EMAIL_MODE=smtp"},
+		{"production plaintext smtp", map[string]string{"APP_ENV": "production", "DB_SSLMODE": "require", "REDIS_TLS": "true", "IDENTITY_JWT_SECRET": "test-production-signing-secret-at-least-32-bytes", "IDENTITY_TOKEN_PEPPER": "test-production-token-pepper-at-least-16-bytes", "IDENTITY_MFA_ENCRYPTION_KEY": "test-production-mfa-encryption-secret", "CUSTOMER_PII_ENCRYPTION_KEY": "test-production-pii-encryption-key-32-bytes", "NOTIFICATION_EMAIL_MODE": "smtp", "NOTIFICATION_SMTP_HOST": "smtp.example.com", "NOTIFICATION_SMTP_FROM": "no-reply@example.com", "NOTIFICATION_RESET_URL": "https://app.example.com/reset-password", "NOTIFICATION_SMTP_TLS": "none"}, "NOTIFICATION_SMTP_TLS=none"},
+		{"production http reset url", map[string]string{"APP_ENV": "production", "DB_SSLMODE": "require", "REDIS_TLS": "true", "IDENTITY_JWT_SECRET": "test-production-signing-secret-at-least-32-bytes", "IDENTITY_TOKEN_PEPPER": "test-production-token-pepper-at-least-16-bytes", "IDENTITY_MFA_ENCRYPTION_KEY": "test-production-mfa-encryption-secret", "CUSTOMER_PII_ENCRYPTION_KEY": "test-production-pii-encryption-key-32-bytes", "NOTIFICATION_EMAIL_MODE": "smtp", "NOTIFICATION_SMTP_HOST": "smtp.example.com", "NOTIFICATION_SMTP_FROM": "no-reply@example.com", "NOTIFICATION_RESET_URL": "http://app.example.com/reset-password"}, "NOTIFICATION_RESET_URL must use https"},
+		{"bad kafka broker", map[string]string{"KAFKA_BROKERS": "kafka-without-port"}, "KAFKA_BROKERS"},
+		{"bad outbox batch", map[string]string{"OUTBOX_RELAY_BATCH_SIZE": "501"}, "OUTBOX_RELAY_BATCH_SIZE"},
+		{"outbox interval too short", map[string]string{"OUTBOX_RELAY_INTERVAL": "10ms"}, "OUTBOX_RELAY_INTERVAL"},
+		{"outbox max attempts too high", map[string]string{"OUTBOX_RELAY_MAX_ATTEMPTS": "51"}, "OUTBOX_RELAY_MAX_ATTEMPTS"},
+		{"kafka ca without tls", map[string]string{"KAFKA_TLS_CA_FILE": "/etc/kafka/ca.crt"}, "KAFKA_TLS_ENABLED=true"},
+		{"kafka sasl without mechanism", map[string]string{"KAFKA_SASL_USERNAME": "relay"}, "KAFKA_SASL_MECHANISM"},
+		{"kafka sasl bad mechanism", map[string]string{"KAFKA_SASL_MECHANISM": "gssapi"}, "KAFKA_SASL_MECHANISM"},
+		{"kafka sasl missing password", map[string]string{"KAFKA_SASL_MECHANISM": "scram-sha-512", "KAFKA_SASL_USERNAME": "relay"}, "KAFKA_SASL_PASSWORD"},
 	}
 
 	for _, tc := range tests {

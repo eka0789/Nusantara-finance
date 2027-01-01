@@ -30,9 +30,9 @@ spec:
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        fsGroup: 10001
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
       topologySpreadConstraints:
@@ -59,6 +59,20 @@ spec:
               value: "production"
             - name: DB_AUTO_MIGRATE
               value: "false"
+            - name: KYC_PRIVATE_OBJECT_ROOT
+              value: "/tmp/private-kyc"
+            - name: NOTIFICATION_EMAIL_MODE
+              value: "smtp"
+            - name: NOTIFICATION_SMTP_HOST
+              value: "smtp.internal.example"
+            - name: NOTIFICATION_SMTP_PORT
+              value: "587"
+            - name: NOTIFICATION_SMTP_FROM
+              value: "no-reply@nusantara-finance.example"
+            - name: NOTIFICATION_SMTP_TLS
+              value: "starttls"
+            - name: NOTIFICATION_RESET_URL
+              value: "https://app.nusantara-finance.example/reset-password"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: "http://otel-collector.observability.svc.cluster.local:4317"
           resources:
@@ -96,8 +110,9 @@ spec:
             timeoutSeconds: 3
           lifecycle:
             preStop:
-              exec:
-                command: ["/bin/sh", "-c", "sleep 5"]
+              # Distroless images have no /bin/sh; use the native sleep hook.
+              sleep:
+                seconds: 5
       volumes:
         - name: tmp
           emptyDir: {}

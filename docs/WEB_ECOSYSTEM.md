@@ -10,7 +10,8 @@ Three independent Next.js App Router applications share the Nusantara Finance Na
 
 ## Security & Integrity Guarantees
 
-- **Server-side authorization:** `src/middleware.ts` protects every non-public route; `apps/admin-portal/src/middleware.ts` enforces per-route RBAC permissions and redirects unauthorized roles to `/unauthorized`.
+- **Server-side authorization:** `src/proxy.ts` (Next.js 16.5 `proxy` convention, formerly `middleware.ts`) protects every non-public route; `apps/admin-portal/src/proxy.ts` enforces per-route RBAC permissions and redirects unauthorized roles to `/unauthorized`.
+- **Tooling:** Next.js `16.5.3`, React `19.0.0`, ESLint 9 flat config (`npm run lint` → `eslint .`), strict TypeScript (`npm run typecheck`), and production builds (`npm run build`). Each portal passes lint, typecheck, build, and `npm audit` with 0 vulnerabilities.
 - **Secure sessions:** HttpOnly, `SameSite=Lax`, `Secure` (in production) cookies issued via `/api/auth/login` and cleared via `/api/auth/logout`.
 - **Permission-based navigation:** Sidebars render only links permitted for the server-verified session.
 - **No fabricated production statistics:** Whenever demo fixtures are shown, a prominent `DEMO FIXTURE DATA` banner explicitly distinguishes sandbox fixtures from live PostgreSQL ledger data.

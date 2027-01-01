@@ -14,6 +14,7 @@ import (
 	"github.com/nusantara-finance/nusantara-finance/internal/financial"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
 	"github.com/nusantara-finance/nusantara-finance/internal/merchant"
+	"github.com/nusantara-finance/nusantara-finance/internal/notification"
 	"github.com/nusantara-finance/nusantara-finance/internal/payments"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
@@ -85,6 +86,13 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize identity service: %w", err)
 	}
+	resetNotifier, err := buildPasswordResetNotifier(cfg, log)
+	if err != nil {
+		_ = redisClient.Close()
+		db.Close()
+		return nil, fmt.Errorf("initialize password reset notifier: %w", err)
+	}
+	identityService.SetPasswordResetNotifier(resetNotifier)
 	privateStore, err := customer.NewLocalPrivateStore(cfg.Customer.ObjectRoot, cfg.Customer.PIIEncryptionKey)
 	if err != nil {
 		_ = redisClient.Close()
@@ -183,6 +191,28 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		merchant:       merchantService,
 		riskCompliance: riskService,
 	}, nil
+}
+
+// buildPasswordResetNotifier selects the delivery adapter from validated
+// configuration. Production is restricted to SMTP by config validation; the
+// log adapter is development/test-only.
+func buildPasswordResetNotifier(cfg config.Config, log zerolog.Logger) (identity.PasswordResetNotifier, error) {
+	nc := cfg.Notification
+	if nc.Email.Mode == "smtp" {
+		sender, err := notification.NewSMTPSender(notification.EmailConfig{
+			Host:     nc.Email.SMTPHost,
+			Port:     nc.Email.SMTPPort,
+			Username: nc.Email.SMTPUsername,
+			Password: nc.Email.SMTPPassword,
+			From:     nc.Email.SMTPFrom,
+			TLSMode:  nc.Email.SMTPTLS,
+		}, nc.DeliveryTimeout)
+		if err != nil {
+			return nil, err
+		}
+		return notification.NewResetEmailNotifier(sender, nc.ResetURLBase)
+	}
+	return notification.NewLogResetNotifier(log, nc.ResetURLBase)
 }
 
 // Handler returns the HTTP handler. It is safe for use with httptest and

@@ -23,7 +23,15 @@ spec:
     metadata:
       labels:
         app: nusantara-api
+        app.kubernetes.io/name: nusantara-api
+        app.kubernetes.io/part-of: nusantara-finance
         release: {{ .Release.Name }}
+      {{- if and .Values.metrics.enabled .Values.metrics.prometheusAnnotations }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.service.targetPort | quote }}
+        prometheus.io/path: {{ .Values.metrics.path | quote }}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
@@ -40,6 +48,10 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.service.targetPort }}
+            {{- if .Values.grpc.enabled }}
+            - name: grpc
+              containerPort: {{ .Values.grpc.port }}
+            {{- end }}
           envFrom:
             - secretRef:
                 name: {{ .Values.secretName }}

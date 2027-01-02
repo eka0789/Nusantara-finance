@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/metrics"
 )
 
 type Principal = identity.Principal
@@ -34,9 +35,14 @@ type Authorizer interface {
 // operations. PostgreSQL is the sole financial source of truth; Redis is
 // never used for balances, locks, or financial state.
 type Service struct {
-	db   *pgxpool.Pool
-	auth Authorizer
+	db      *pgxpool.Pool
+	auth    Authorizer
+	metrics *metrics.Metrics
 }
+
+// SetMetrics attaches Prometheus collectors. It is optional so tests and
+// embedders can run the service without observability.
+func (s *Service) SetMetrics(m *metrics.Metrics) { s.metrics = m }
 
 // NewService constructs the financial core service.
 func NewService(db *pgxpool.Pool, auth Authorizer) (*Service, error) {

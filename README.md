@@ -102,6 +102,7 @@ flowchart TB
 | **11** | **Production Engineering & Audit** | Multi-stage **distroless** Go image (`28.8 MB`, UID 65532, no shell, binary self-healthcheck), Kubernetes (`dev`/`staging`/`prod` overlays, NetworkPolicies, Pod Security `restricted`, HPA, PDB, ExternalSecrets, CloudNativePG HA + WAL PITR, Redis HA, Strimzi Kafka HA), Helm charts, GitHub Actions CI/CD with atomic rollback, Prometheus/OTel/Grafana, DR runbook, and 6 independent audit reports (`docs/audit/`). |
 | **12** | **Notification Delivery & Kafka Outbox Relay (P2-03, P11-09 local scope)** | Password-reset email delivery via configurable SMTP relay (STARTTLS/implicit TLS, production-required), generic HTTP SMS gateway adapter, `cmd/outbox-relay` Kafka worker using idempotent `franz-go` producer with TLS + SCRAM-SHA-256/512, retry/FAILED bookkeeping retained in PostgreSQL, and kfake broker integration tests. |
 | **13** | **Hasura GraphQL Layer (v2.51.11, metadata v3)** | Self-hosted Hasura read model over PostgreSQL: 58 SELECT-only tracked tables, 403 row/column-scoped role permissions, 12 Go-backed Actions, outbox Event Trigger with idempotent delivery receipts (migration 000009), webhook auth with live session checks and server-validated `X-Hasura-Role`, generated metadata project + apply job, Compose profile, K8s/Helm manifests, smoke test, CI validation, and V2->V3 metadata migration guide ([docs/HASURA.md](docs/HASURA.md)). |
+| **14** | **Observability (runtime, not just blueprint)** | Prometheus `/metrics` with HTTP RED + gRPC + ledger posting latency + scrape-time outbox/ledger/pool gauges; OpenTelemetry OTLP/gRPC tracing across HTTP, pgx, Redis, Kafka publish and HTTP->gRPC log correlation (`trace_id`); opt-in gRPC health/reflection server and loopback-safe pprof admin listener; Compose `observability` profile (Collector, Tempo, Loki, Prometheus with 13 rules, provisioned Grafana dashboard), K8s/Helm stack + NetworkPolicies, k6 load script, Go benchmarks ([docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)). Alertmanager routing, stdout log shipping, 24h soak, and live-cluster validation remain external gates. |
 
 ---
 
@@ -128,6 +129,23 @@ node deploy/hasura/smoke-test.mjs
 ```
 
 See [docs/HASURA.md](docs/HASURA.md) for the GraphQL layer, permissions, Actions, Event Trigger, secrets, and Kubernetes/Helm deployment.
+
+### 1a. Observability stack (optional Compose profile)
+```sh
+# Prometheus metrics are always served at /metrics on the API port.
+curl http://127.0.0.1:18080/metrics
+
+# Full stack: OTel Collector, Tempo, Loki, Prometheus (13 rules), Grafana (dashboard provisioned)
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 docker compose --profile observability up -d --build --wait
+# Grafana http://127.0.0.1:13000 (GRAFANA_ADMIN_USER / GRAFANA_ADMIN_PASSWORD from .env),
+# Prometheus http://127.0.0.1:19090, Tempo http://127.0.0.1:13200,
+# pprof http://127.0.0.1:16060/debug/pprof/, gRPC health 127.0.0.1:19091
+
+# k6 load test against the Compose API
+docker run --rm --network nusantara-finance_default -v "${PWD}/deploy/scripts:/scripts:ro" \
+  -e BASE_URL=http://api:8080 grafana/k6 run /scripts/load-test.js
+```
+See [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) for the metric contract, trace shape, configuration, verification results, and what is explicitly **not** included (Alertmanager routing, stdout log shipping, 24h soak).
 
 ### 2. Run the Next.js Web Portals
 ```sh
@@ -238,6 +256,7 @@ cat deploy/scripts/pg-backup-restore-test.sh | docker exec -i nusantara-finance-
 - [Hasura GraphQL Layer](docs/HASURA.md) (permissions, Actions, Event Trigger, deployment, V2->V3 metadata migration)
 
 ### Operations, Readiness & Independent Audit Reports
+- [Observability](docs/OBSERVABILITY.md) (metrics, OpenTelemetry tracing, gRPC health, pprof, Prometheus alerts, Grafana, Tempo/Loki stack, k6, limits)
 - [Disaster Recovery & Rollback Runbook](docs/DISASTER_RECOVERY.md)
 - [Production Readiness Report](docs/PRODUCTION_READINESS_REPORT.md) | [Phase 12 Delivery & Verification Log](docs/PHASE12_DELIVERY.md)
 - **Independent Engineering Audit (`docs/audit/`):**

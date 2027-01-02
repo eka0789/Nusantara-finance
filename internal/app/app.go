@@ -20,6 +20,7 @@ import (
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/health"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/metrics"
 	platformmigrations "github.com/nusantara-finance/nusantara-finance/internal/platform/migrations"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/ratelimit"
 	platformredis "github.com/nusantara-finance/nusantara-finance/internal/platform/redis"
@@ -42,6 +43,7 @@ type App struct {
 	sandbox        *payments.SandboxProvider
 	merchant       *merchant.Service
 	riskCompliance *riskcompliance.Service
+	metrics        *metrics.Metrics
 
 	closeOnce sync.Once
 	closeErr  error
@@ -123,6 +125,9 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		db.Close()
 		return nil, fmt.Errorf("initialize transaction engine: %w", err)
 	}
+	obsMetrics := newMetrics(cfg, db)
+	financialService.SetMetrics(obsMetrics)
+	txEngine.SetMetrics(obsMetrics)
 	paymentRegistry := payments.NewProviderRegistry()
 	var sandboxProvider *payments.SandboxProvider
 	if !cfg.App.IsProduction() {
@@ -182,6 +187,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		Merchant:       merchantService,
 		RiskCompliance: riskService,
 		Hasura:         hasuraHandler,
+		Metrics:        obsMetrics,
 	})
 	if err != nil {
 		_ = redisClient.Close()
@@ -203,6 +209,7 @@ func New(ctx context.Context, cfg config.Config, log zerolog.Logger) (*App, erro
 		sandbox:        sandboxProvider,
 		merchant:       merchantService,
 		riskCompliance: riskService,
+		metrics:        obsMetrics,
 	}, nil
 }
 
@@ -243,6 +250,9 @@ func (a *App) DB() *database.DB {
 func (a *App) Redis() *platformredis.Client {
 	return a.redis
 }
+
+// Metrics exposes the Prometheus registry for the gRPC server and tests.
+func (a *App) Metrics() *metrics.Metrics { return a.metrics }
 
 // Identity is exposed for integration tests and internal composition diagnostics.
 func (a *App) Identity() *identity.Service { return a.identity }

@@ -6,8 +6,36 @@ resources:
   - deployment-api.yaml
   - deployment-outbox-relay.yaml
   - hasura.yaml
+  - observability.yaml
   - hpa.yaml
   - network-policies.yaml
   - external-secrets.yaml
   - waf-ingress.yaml
   - ha-data-services.yaml
+# Observability config assets are synced from deploy/observability/ by
+# `node deploy/scripts/sync-observability.mjs` (checked in CI).
+configMapGenerator:
+  - name: otel-collector-config
+    files:
+      - otel-collector-config.yaml=observability/otel-collector-config.yaml
+  - name: tempo-config
+    files:
+      - tempo.yaml=observability/tempo.yaml
+  - name: loki-config
+    files:
+      - loki-config.yaml=observability/loki-config.yaml
+  - name: prometheus-config
+    files:
+      - prometheus.yml=observability/prometheus.yml
+  - name: prometheus-alerts
+    files:
+      - alerts.yaml=observability/alerts.yaml
+  - name: grafana-datasources
+    files:
+      - datasources.yaml=observability/grafana-datasources.yaml
+  - name: grafana-dashboards-provider
+    files:
+      - dashboards.yaml=observability/grafana-dashboards-provider.yaml
+  - name: grafana-dashboard-financial-core
+    files:
+      - dashboard-financial-core.json=observability/dashboard-financial-core.json

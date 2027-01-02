@@ -1,11 +1,23 @@
 groups:
   - name: nusantara-finance-slo-alerts
     rules:
+      # --- Application metrics emitted by the Go API /cmd/api ----------------
+      # Metric contract: internal/platform/metrics + internal/platform/telemetry.
+      # The `service` label equals APP_NAME (default nusantara-finance-api).
+      - alert: NusantaraAPITargetDown
+        expr: up{job="nusantara-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Nusantara API metrics target is down"
+          description: "Prometheus has failed to scrape the Go API /metrics endpoint for 1 minute."
+
       - alert: HighAPIErrorRate
         expr: |
-          sum(rate(http_requests_total{service="nusantara-api",status=~"5.."}[5m]))
+          sum(rate(http_requests_total{service="nusantara-finance-api",status=~"5.."}[5m]))
           /
-          clamp_min(sum(rate(http_requests_total{service="nusantara-api"}[5m])), 1) > 0.005
+          clamp_min(sum(rate(http_requests_total{service="nusantara-finance-api"}[5m])), 1) > 0.005
         for: 3m
         labels:
           severity: critical
@@ -15,21 +27,54 @@ groups:
 
       - alert: HighAPILatencyP99
         expr: |
-          histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service="nusantara-api"}[5m])) by (le)) > 0.5
+          histogram_quantile(0.99,
+            sum(rate(http_request_duration_seconds_bucket{service="nusantara-finance-api"}[5m])) by (le)
+          ) > 0.5
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Nusantara API p99 latency > 500ms"
 
+      - alert: HighGRPCErrorRate
+        expr: |
+          sum(rate(grpc_server_handled_total{grpc_code!~"OK|NotFound|InvalidArgument"}[5m]))
+          /
+          clamp_min(sum(rate(grpc_server_handled_total[5m])), 1) > 0.01
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "gRPC server error rate > 1% (non-client errors)"
+
       - alert: LedgerPostingLatencyBreach
         expr: |
-          histogram_quantile(0.99, sum(rate(financial_ledger_post_duration_seconds_bucket[5m])) by (le)) > 0.3
+          histogram_quantile(0.99,
+            sum(rate(financial_ledger_post_duration_seconds_bucket{status="ok"}[5m])) by (le)
+          ) > 0.3
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "Double-entry ledger posting p99 > 300ms"
+
+      - alert: LedgerPostingErrors
+        expr: increase(financial_ledger_post_duration_seconds_count{status="error"}[5m]) > 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ledger posting errors detected"
+          description: "More than 5 journal posting attempts failed in the last 5 minutes."
+
+      - alert: LedgerInvariantViolation
+        expr: nusantara_ledger_unbalanced_journals_total > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: Unbalanced financial journal detected"
+          description: "At least one journal has DEBIT total != CREDIT total. Stop financial writes and investigate immediately."
 
       - alert: OutboxQueueLagHigh
         expr: nusantara_outbox_pending_events > 500
@@ -39,6 +84,19 @@ groups:
         annotations:
           summary: "Transactional outbox pending queue lag > 500 events"
 
+      - alert: OutboxFailedEvents
+        expr: nusantara_outbox_failed_events > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Transactional outbox has FAILED events"
+          description: "Events exhausted relay retries and need operator replay."
+
+      # --- Infrastructure metrics (require the operator's exporters) ---------
+      # These rules only fire when CloudNativePG / Strimzi / redis_exporter
+      # metrics are scraped in the target cluster. They are intentionally
+      # absent from the local Compose stack, which has no HA operators.
       - alert: PostgresReplicationLagHigh
         expr: cnpg_pg_replication_lag > 5
         for: 2m
@@ -70,11 +128,3 @@ groups:
           severity: critical
         annotations:
           summary: "Redis HA instance unreachable (rate limiting degraded)"
-
-      - alert: LedgerInvariantViolation
-        expr: nusantara_ledger_unbalanced_journals_total > 0
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: "CRITICAL: Unbalanced financial journal detected"

@@ -14,7 +14,9 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl/plain"
 	"github.com/twmb/franz-go/pkg/sasl/scram"
+	otelcodes "go.opentelemetry.io/otel/codes"
 
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/telemetry"
 	"github.com/nusantara-finance/nusantara-finance/internal/txengine"
 )
 
@@ -115,6 +117,13 @@ func (s *KafkaSink) Publish(ctx context.Context, evt txengine.OutboxEvent) error
 	if ts.IsZero() {
 		ts = time.Now().UTC()
 	}
+	// Create a PRODUCER span and propagate W3C trace context through Kafka
+	// record headers so downstream consumers can continue the trace.
+	publishCtx, span, traceHeaders := telemetry.KafkaPublishSpan(ctx, "nusantara-outbox-relay", s.topic, evt.EventID, evt.EventType)
+	defer span.End()
+	for key, value := range traceHeaders {
+		headers = append(headers, kgo.RecordHeader{Key: key, Value: []byte(value)})
+	}
 	rec := &kgo.Record{
 		Topic:     s.topic,
 		Key:       []byte(evt.AggregateID),
@@ -122,7 +131,9 @@ func (s *KafkaSink) Publish(ctx context.Context, evt txengine.OutboxEvent) error
 		Headers:   headers,
 		Timestamp: ts,
 	}
-	if err := s.client.ProduceSync(ctx, rec).FirstErr(); err != nil {
+	if err := s.client.ProduceSync(publishCtx, rec).FirstErr(); err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, "kafka publish failed")
 		return fmt.Errorf("publish outbox event %s to Kafka: %w", evt.EventID, err)
 	}
 	return nil

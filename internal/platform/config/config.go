@@ -22,17 +22,48 @@ const (
 
 // Config is the complete, validated runtime configuration for the API.
 type Config struct {
-	App          AppConfig
-	HTTP         HTTPConfig
-	Health       HealthConfig
-	Database     DatabaseConfig
-	Redis        RedisConfig
-	RateLimit    RateLimitConfig
-	Identity     IdentityConfig
-	Customer     CustomerConfig
-	Notification NotificationConfig
-	Outbox       OutboxConfig
-	Hasura       HasuraConfig
+	App           AppConfig
+	HTTP          HTTPConfig
+	Health        HealthConfig
+	Database      DatabaseConfig
+	Redis         RedisConfig
+	RateLimit     RateLimitConfig
+	Identity      IdentityConfig
+	Customer      CustomerConfig
+	Notification  NotificationConfig
+	Outbox        OutboxConfig
+	Hasura        HasuraConfig
+	Observability ObservabilityConfig
+}
+
+// ObservabilityConfig controls Prometheus metrics, admin pprof, gRPC serving
+// and OpenTelemetry trace export. Metrics are enabled by default; tracing is
+// enabled by setting OTEL_EXPORTER_OTLP_ENDPOINT; pprof and gRPC are opt-in.
+type ObservabilityConfig struct {
+	MetricsEnabled  bool
+	MetricsPath     string
+	PprofEnabled    bool
+	PprofHost       string
+	PprofPort       int
+	GRPCEnabled     bool
+	GRPCHost        string
+	GRPCPort        int
+	OTLPEndpoint    string
+	OTLPServiceName string
+	OTLPSampleRatio float64
+}
+
+// TracingEnabled reports whether an OTLP trace exporter should be configured.
+func (o ObservabilityConfig) TracingEnabled() bool { return o.OTLPEndpoint != "" }
+
+// PprofAddress returns the host:port address for the pprof admin listener.
+func (o ObservabilityConfig) PprofAddress() string {
+	return net.JoinHostPort(o.PprofHost, strconv.Itoa(o.PprofPort))
+}
+
+// GRPCAddress returns the host:port address for the optional gRPC listener.
+func (o ObservabilityConfig) GRPCAddress() string {
+	return net.JoinHostPort(o.GRPCHost, strconv.Itoa(o.GRPCPort))
 }
 
 // HasuraConfig controls the Hasura GraphQL bridge (auth webhook, Actions and
@@ -330,6 +361,19 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 			ActionSecret: get("HASURA_ACTION_SECRET", ""),
 			EventSecret:  get("HASURA_EVENT_SECRET", ""),
 		},
+		Observability: ObservabilityConfig{
+			MetricsEnabled:  boolean(lookup, "METRICS_ENABLED", true, &errs),
+			MetricsPath:     get("METRICS_PATH", "/metrics"),
+			PprofEnabled:    boolean(lookup, "PPROF_ENABLED", false, &errs),
+			PprofHost:       get("PPROF_HOST", "127.0.0.1"),
+			PprofPort:       integer(lookup, "PPROF_PORT", 6060, &errs),
+			GRPCEnabled:     boolean(lookup, "GRPC_ENABLED", false, &errs),
+			GRPCHost:        get("GRPC_HOST", "0.0.0.0"),
+			GRPCPort:        integer(lookup, "GRPC_PORT", 9090, &errs),
+			OTLPEndpoint:    get("OTEL_EXPORTER_OTLP_ENDPOINT", ""),
+			OTLPServiceName: get("OTEL_SERVICE_NAME", get("APP_NAME", "nusantara-finance-api")),
+			OTLPSampleRatio: floatValue(lookup, "OTEL_TRACES_SAMPLER_RATIO", 1.0, &errs),
+		},
 	}
 
 	cfg.HTTP.TrustedProxies = csv(get("HTTP_TRUSTED_PROXIES", ""))
@@ -616,6 +660,44 @@ func validate(cfg *Config, errs *[]error) {
 		*errs = append(*errs, fmt.Errorf("KAFKA_SASL_MECHANISM must be scram-sha-256, scram-sha-512, or plain"))
 	}
 
+	if cfg.Observability.MetricsPath == "" || !strings.HasPrefix(cfg.Observability.MetricsPath, "/") || strings.ContainsAny(cfg.Observability.MetricsPath, " ?#") {
+		*errs = append(*errs, fmt.Errorf("METRICS_PATH must be an absolute path without whitespace or query string"))
+	}
+	if cfg.Observability.PprofEnabled {
+		if cfg.Observability.PprofPort < 1 || cfg.Observability.PprofPort > 65535 {
+			*errs = append(*errs, fmt.Errorf("PPROF_PORT must be between 1 and 65535"))
+		}
+		if cfg.Observability.PprofPort == cfg.HTTP.Port {
+			*errs = append(*errs, fmt.Errorf("PPROF_PORT must differ from HTTP_PORT"))
+		}
+		if cfg.Observability.GRPCEnabled && cfg.Observability.PprofPort == cfg.Observability.GRPCPort {
+			*errs = append(*errs, fmt.Errorf("PPROF_PORT must differ from GRPC_PORT"))
+		}
+		if cfg.App.IsProduction() && !isLoopbackHost(cfg.Observability.PprofHost) {
+			*errs = append(*errs, fmt.Errorf("PPROF_HOST must bind to loopback in production when PPROF_ENABLED=true"))
+		}
+	}
+	if cfg.Observability.GRPCEnabled {
+		if cfg.Observability.GRPCPort < 1 || cfg.Observability.GRPCPort > 65535 {
+			*errs = append(*errs, fmt.Errorf("GRPC_PORT must be between 1 and 65535"))
+		}
+		if cfg.Observability.GRPCPort == cfg.HTTP.Port {
+			*errs = append(*errs, fmt.Errorf("GRPC_PORT must differ from HTTP_PORT"))
+		}
+	}
+	if cfg.Observability.OTLPSampleRatio < 0 || cfg.Observability.OTLPSampleRatio > 1 {
+		*errs = append(*errs, fmt.Errorf("OTEL_TRACES_SAMPLER_RATIO must be between 0 and 1"))
+	}
+	if cfg.Observability.OTLPServiceName == "" {
+		*errs = append(*errs, fmt.Errorf("OTEL_SERVICE_NAME must not be empty"))
+	}
+	if raw := cfg.Observability.OTLPEndpoint; raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			*errs = append(*errs, fmt.Errorf("OTEL_EXPORTER_OTLP_ENDPOINT must be an absolute http(s) URL such as http://otel-collector:4317"))
+		}
+	}
+
 	if cfg.Hasura.Enabled {
 		if len(cfg.Hasura.ActionSecret) < 32 {
 			*errs = append(*errs, fmt.Errorf("HASURA_ACTION_SECRET must contain at least 32 bytes when HASURA_ENABLED=true"))
@@ -702,6 +784,27 @@ func int64Value(lookup func(string) (string, bool), key string, fallback int64, 
 	v, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 	if err != nil {
 		*errs = append(*errs, fmt.Errorf("%s must be an integer", key))
+		return fallback
+	}
+	return v
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func floatValue(lookup func(string) (string, bool), key string, fallback float64, errs *[]error) float64 {
+	raw, ok := lookup(key)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return fallback
+	}
+	v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%s must be a number", key))
 		return fallback
 	}
 	return v

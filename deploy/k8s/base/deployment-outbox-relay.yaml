@@ -23,6 +23,7 @@ spec:
       labels:
         app: nusantara-outbox-relay
         app.kubernetes.io/name: nusantara-outbox-relay
+        app.kubernetes.io/part-of: nusantara-finance
         app.kubernetes.io/component: eventing
     spec:
       automountServiceAccountToken: false
@@ -84,6 +85,14 @@ spec:
               value: "50"
             - name: OUTBOX_RELAY_MAX_ATTEMPTS
               value: "5"
+            # Trace export for the relay's Kafka PRODUCER spans (W3C trace
+            # context is injected into Kafka record headers by the sink).
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://otel-collector:4317"
+            - name: OTEL_SERVICE_NAME
+              value: "nusantara-outbox-relay"
+            - name: OTEL_TRACES_SAMPLER_RATIO
+              value: "0.2"
           resources:
             requests:
               cpu: "100m"

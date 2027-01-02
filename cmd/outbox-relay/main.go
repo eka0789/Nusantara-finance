@@ -14,9 +14,11 @@ import (
 
 	"github.com/nusantara-finance/nusantara-finance/internal/eventing"
 	"github.com/nusantara-finance/nusantara-finance/internal/identity"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/buildinfo"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/database"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/logger"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/telemetry"
 	"github.com/nusantara-finance/nusantara-finance/internal/txengine"
 )
 
@@ -42,6 +44,19 @@ func run() int {
 
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	shutdownTelemetry, err := telemetry.Setup(rootCtx, cfg.Observability, buildinfo.Version, cfg.App.Environment, log)
+	if err != nil {
+		log.Error().Err(err).Msg("outbox relay telemetry initialization failed")
+		return 1
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTelemetry(flushCtx); err != nil {
+			log.Error().Err(err).Msg("outbox relay telemetry shutdown failed")
+		}
+	}()
 
 	startupCtx, cancelStartup := context.WithTimeout(rootCtx, cfg.App.StartupTimeout)
 	db, err := database.Open(startupCtx, cfg.Database, log)

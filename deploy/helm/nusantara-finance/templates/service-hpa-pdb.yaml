@@ -10,6 +10,11 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: {{ .Values.service.targetPort }}
+    {{- if .Values.grpc.enabled }}
+    - name: grpc
+      port: {{ .Values.grpc.port }}
+      targetPort: grpc
+    {{- end }}
 ---
 {{- if .Values.autoscaling.enabled }}
 apiVersion: autoscaling/v2

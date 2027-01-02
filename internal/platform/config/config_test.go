@@ -265,3 +265,93 @@ func TestLoadFromProcessEnvironment(t *testing.T) {
 		t.Fatalf("environment overrides not loaded: %+v %+v", cfg.App, cfg.HTTP)
 	}
 }
+
+func TestObservabilityConfigDefaultsAndValidation(t *testing.T) {
+	cfg, err := load(mapLookup(nil))
+	if err != nil {
+		t.Fatalf("load defaults: %v", err)
+	}
+	o := cfg.Observability
+	if !o.MetricsEnabled || o.MetricsPath != "/metrics" || o.PprofEnabled || o.GRPCEnabled || o.TracingEnabled() {
+		t.Fatalf("unexpected observability defaults: %+v", o)
+	}
+	if o.PprofHost != "127.0.0.1" || o.PprofPort != 6060 || o.GRPCPort != 9090 || o.OTLPSampleRatio != 1.0 {
+		t.Fatalf("unexpected observability listener defaults: %+v", o)
+	}
+
+	cfg, err = load(mapLookup(map[string]string{
+		"METRICS_ENABLED":             "false",
+		"METRICS_PATH":                "/internal/metrics",
+		"PPROF_ENABLED":               "true",
+		"PPROF_HOST":                  "127.0.0.1",
+		"PPROF_PORT":                  "6061",
+		"GRPC_ENABLED":                "true",
+		"GRPC_HOST":                   "127.0.0.1",
+		"GRPC_PORT":                   "9091",
+		"OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-collector:4317",
+		"OTEL_SERVICE_NAME":           "nusantara-finance-api",
+		"OTEL_TRACES_SAMPLER_RATIO":   "0.25",
+	}))
+	if err != nil {
+		t.Fatalf("load observability overrides: %v", err)
+	}
+	o = cfg.Observability
+	if o.MetricsEnabled || o.MetricsPath != "/internal/metrics" || !o.PprofEnabled || !o.GRPCEnabled || !o.TracingEnabled() {
+		t.Fatalf("observability overrides not applied: %+v", o)
+	}
+	if o.PprofAddress() != "127.0.0.1:6061" || o.GRPCAddress() != "127.0.0.1:9091" || o.OTLPSampleRatio != 0.25 {
+		t.Fatalf("unexpected derived observability config: %+v", o)
+	}
+
+	invalid := []struct {
+		name  string
+		value map[string]string
+		want  string
+	}{
+		{"relative metrics path", map[string]string{"METRICS_PATH": "metrics"}, "METRICS_PATH"},
+		{"metrics path with query", map[string]string{"METRICS_PATH": "/metrics?x=1"}, "METRICS_PATH"},
+		{"bad otlp endpoint", map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "otel-collector:4317"}, "OTEL_EXPORTER_OTLP_ENDPOINT"},
+		{"bad sample ratio", map[string]string{"OTEL_TRACES_SAMPLER_RATIO": "1.5"}, "OTEL_TRACES_SAMPLER_RATIO"},
+		{"non numeric sample ratio", map[string]string{"OTEL_TRACES_SAMPLER_RATIO": "half"}, "OTEL_TRACES_SAMPLER_RATIO"},
+		{"pprof port equals http", map[string]string{"PPROF_ENABLED": "true", "PPROF_PORT": "8080"}, "PPROF_PORT must differ from HTTP_PORT"},
+		{"grpc port equals http", map[string]string{"GRPC_ENABLED": "true", "GRPC_PORT": "8080"}, "GRPC_PORT must differ from HTTP_PORT"},
+		{"grpc port equals pprof", map[string]string{"GRPC_ENABLED": "true", "GRPC_PORT": "6060", "PPROF_ENABLED": "true"}, "PPROF_PORT must differ from GRPC_PORT"},
+		{"empty otel service name", map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector:4317", "APP_NAME": " "}, ""},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := load(mapLookup(tc.value))
+			if tc.want == "" {
+				// APP_NAME blank falls back to the default service name, so this is valid.
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error %v does not contain %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPprofMustBindLoopbackInProduction(t *testing.T) {
+	cfg, err := load(mapLookup(nil))
+	if err != nil {
+		t.Fatalf("load defaults: %v", err)
+	}
+	cfg.App.Environment = EnvProduction
+	cfg.Observability.PprofEnabled = true
+	cfg.Observability.PprofHost = "0.0.0.0"
+	var errs []error
+	validate(&cfg, &errs)
+	found := false
+	for _, e := range errs {
+		if strings.Contains(e.Error(), "PPROF_HOST must bind to loopback in production") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected production pprof loopback error, got %v", errs)
+	}
+}

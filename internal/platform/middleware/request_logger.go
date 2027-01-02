@@ -6,6 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/httpx"
 )
 
@@ -15,9 +17,12 @@ import (
 func RequestLogger(base zerolog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
-		log := base.With().
-			Str("request_id", httpx.RequestIDFromContext(c)).
-			Logger()
+		loggerCtx := base.With().Str("request_id", httpx.RequestIDFromContext(c))
+		if sc := trace.SpanContextFromContext(c.Request.Context()); sc.IsValid() {
+			// Correlate the structured access log with the OpenTelemetry trace.
+			loggerCtx = loggerCtx.Str("trace_id", sc.TraceID().String()).Str("span_id", sc.SpanID().String())
+		}
+		log := loggerCtx.Logger()
 		httpx.SetLogger(c, log)
 
 		c.Next()

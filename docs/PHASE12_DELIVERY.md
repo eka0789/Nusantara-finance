@@ -87,6 +87,16 @@ Previously the password-reset token path existed (Argon2id, lockout, one-use has
 
 Delivered after Phase 12 (separate document, [HASURA.md](HASURA.md)): self-hosted Hasura `v2.51.11` with metadata format v3, Go webhook auth (`/internal/hasura/auth`), 12 Go-backed Actions (`/internal/hasura/actions`), outbox Event Trigger (`/internal/hasura/events`) with idempotent receipts in `platform.event_trigger_deliveries` (migration `000009`), generated metadata in `deploy/hasura/project` (58 SELECT-only tracked tables, 403 role permissions), Compose `hasura` profile, K8s/Helm Hasura Deployment + metadata Job + NetworkPolicies + ExternalSecret keys, CI metadata validation, and a local smoke test (29/29 checks). External gates (live cluster, Vault population, WAF route, dedicated Hasura DB role, staff tenant filters, pentest/UAT/regulatory approvals) remain open as listed in `docs/HASURA.md`.
 
+## 4b. Phase 14 - Runtime Observability (Go instrumentation + local stack)
+
+Delivered after Phase 13 (full reference: [OBSERVABILITY.md](OBSERVABILITY.md)):
+
+- **Go runtime**: `internal/platform/metrics` (isolated Prometheus registry, HTTP RED middleware labelled by matched route, gRPC interceptors, ledger posting histogram, scrape-time outbox/ledger/pool gauges), `internal/platform/telemetry` (OTLP/gRPC exporter, W3C propagation, HTTP server spans, pgx `QueryTracer`, go-redis hook, Kafka producer span with `traceparent` injection, gRPC tracing/logging interceptors), `internal/platform/grpcsrv` (Health + reflection server, opt-in), `internal/platform/server/pprof.go` (dedicated admin listener, loopback enforced in production), `trace_id`/`span_id` in zerolog access logs. Config: `METRICS_*`, `PPROF_*`, `GRPC_*`, `OTEL_*` with validation.
+- **Stack**: Compose `observability` profile (OTel Collector → Tempo/Prometheus/Loki, Prometheus with 13 alert rules, Grafana with provisioned datasources and 9-panel dashboard); K8s base `observability.yaml` + generated ConfigMaps + NetworkPolicy; Helm `observability` block/template with synced assets (`node deploy/scripts/sync-observability.mjs [--check]`); API/relay OTLP endpoint corrected to `http://otel-collector:4317`; API labels fixed so existing NetworkPolicies select the pods.
+- **Performance tooling**: k6 script `deploy/scripts/load-test.js`, Go benchmarks for metrics/tracing middleware, live `/debug/pprof/` check.
+- **Verified locally** (Compose): all four Prometheus targets `up`; rule group loaded with 13 rules; k6 30s run at 25 read req/s + 1 invalid login/s → 2 310 checks 100 % passed, `http_req_failed` 0 %, overall p95 ≈ 3.2 ms / p99 ≈ 5.4 ms; traces from `nusantara-finance-api` (HTTP server span with child pgx/Redis spans) found in Tempo; Grafana health `ok` with Prometheus/Tempo/Loki datasources and the dashboard; `/metrics` exposes real labelled series and business gauges; pprof admin endpoint returns 200; benchmarks recorded in `docs/OBSERVABILITY.md`.
+- **Not claimed**: Alertmanager/notification routing, stdout log shipping into Loki (collector OTLP logs pipeline is wired but no emitter/shipper is deployed), business gRPC services, continuous profiling, 24h staging soak, live multi-AZ cluster validation, or any regulatory sign-off. These remain open/external gates.
+
 ---
 
 ## 5. Tracker Reconciliation

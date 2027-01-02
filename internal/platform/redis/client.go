@@ -10,6 +10,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/telemetry"
 )
 
 // Client wraps go-redis. It is safe for concurrent use.
@@ -42,6 +43,7 @@ func Open(ctx context.Context, cfg config.RedisConfig, log zerolog.Logger) (*Cli
 	opts.WriteTimeout = cfg.WriteTimeout
 
 	client := goredis.NewClient(opts)
+	client.AddHook(telemetry.NewRedisHook("nusantara-finance", opts.Addr))
 	pingCtx, cancel := context.WithTimeout(ctx, cfg.ConnectTimeout)
 	defer cancel()
 	if err := client.Ping(pingCtx).Err(); err != nil {

@@ -98,10 +98,29 @@ jobs:
               list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
           print(f"Parsed {len(files)} Hasura YAML files")
           PY
-      - name: Validate Kubernetes manifests with kubeconform
+      - name: Verify observability config assets are in sync
+        run: node deploy/scripts/sync-observability.mjs --check
+      - name: Validate Prometheus config and alert rules with promtool
         run: |
-          docker run --rm -v "$PWD/deploy/k8s/base:/manifests:ro" \
-            ghcr.io/yannh/kubeconform:v0.6.7 -strict -ignore-missing-schemas -summary /manifests
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/observability/prometheus:/p:ro" \
+            prom/prometheus:v3.1.0 check rules /p/alerts.yaml
+          # Mount at /etc/prometheus so the rule_files path resolved by
+          # promtool matches the container path used in the configs.
+          for cfg in prometheus.yml prometheus-k8s.yml; do
+            docker run --rm --entrypoint promtool -v "$PWD/deploy/observability/prometheus:/etc/prometheus:ro" \
+              prom/prometheus:v3.1.0 check config "/etc/prometheus/$cfg"
+          done
+      - name: Validate rendered Kustomize manifests with kubeconform
+        run: |
+          # Render base + overlays first: the base directory also contains
+          # non-Kubernetes observability config assets consumed by configMapGenerator.
+          for target in base overlays/dev overlays/staging overlays/prod; do
+            echo "== kustomize build deploy/k8s/$target"
+            docker run --rm -v "$PWD:/src" -w /src alpine/k8s:1.31.3 \
+              sh -c "kubectl kustomize deploy/k8s/$target" > /tmp/rendered.yaml
+            docker run --rm -i -v /tmp/rendered.yaml:/rendered.yaml:ro \
+              ghcr.io/yannh/kubeconform:v0.6.7 -strict -ignore-missing-schemas -summary /rendered.yaml
+          done
       - name: Lint and render Helm chart
         run: |
           docker run --rm -v "$PWD:/src" -w /src alpine/helm:3.16.3 lint deploy/helm/nusantara-finance

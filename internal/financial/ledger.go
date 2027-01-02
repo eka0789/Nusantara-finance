@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -135,6 +136,13 @@ func (s *Service) GetLedgerAccount(ctx context.Context, p Principal, ledgerAccou
 // deterministic PostgreSQL row locking, no-overspending checks, balance projection
 // updates, transactional outbox, and append-only audit trail.
 func (s *Service) PostJournal(ctx context.Context, p Principal, req PostJournalRequest) (JournalTransaction, error) {
+	start := time.Now()
+	jrn, err := s.postJournal(ctx, p, req)
+	s.metrics.ObserveLedgerPost(time.Since(start), err)
+	return jrn, err
+}
+
+func (s *Service) postJournal(ctx context.Context, p Principal, req PostJournalRequest) (JournalTransaction, error) {
 	if err := s.requirePermission(ctx, p, "ledger.post", "", p.UserID, p.TenantID); err != nil {
 		return JournalTransaction{}, err
 	}

@@ -217,7 +217,16 @@ sequenceDiagram
 
 ## 12. Observability and security posture
 
-Phase 1 provides structured logs, request correlation, health probes, and rate-limit headers. It does **not** yet provide Prometheus metrics, OpenTelemetry traces, log shipping, or alert rules; those are scheduled with the operational phases, not faked with partial wiring.
+The Go API and outbox relay now ship runtime observability (details and exact metric names in [OBSERVABILITY.md](OBSERVABILITY.md)):
+
+- **Prometheus metrics** at `GET /metrics` on the API port: HTTP RED metrics labelled by matched route, gRPC server metrics, ledger posting latency, and scrape-time gauges for outbox backlog, unbalanced journals and PostgreSQL pool usage. The registry is per-process (no global state) and can be disabled with `METRICS_ENABLED=false`.
+- **OpenTelemetry tracing** over OTLP/gRPC, enabled only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Spans cover HTTP/gRPC server requests, pgx statements (parented only, SQL text never attached), Redis commands and Kafka outbox publishes; W3C `traceparent` is extracted inbound and injected into Kafka headers.
+- **Structured logs** (zerolog JSON) correlate with traces through `trace_id`/`span_id` on every HTTP and gRPC access log line.
+- **gRPC listener (opt-in)** with standard Health and reflection services and tracing/metrics/logging interceptors; there are no business RPC services yet.
+- **pprof admin listener (opt-in)** on a separate port, restricted to loopback when `APP_ENV=production`.
+- **Alerting and dashboards**: 13 Prometheus rules and a 9-panel Grafana dashboard are provisioned by the Compose `observability` profile and the K8s/Helm observability stack.
+
+Not provided: Alertmanager notification routing, application stdout log shipping into Loki, a continuous profiler, and any production soak/live-cluster validation. Those are operational/external gates, not implied by the manifests.
 
 Security controls actually present are listed in [SECURITY.md](SECURITY.md). Important properties:
 

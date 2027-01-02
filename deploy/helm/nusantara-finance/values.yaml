@@ -24,6 +24,24 @@ env:
   # Hasura webhook bridge (/internal/hasura/*). HASURA_ACTION_SECRET and
   # HASURA_EVENT_SECRET must exist in `secretName`.
   HASURA_ENABLED: "true"
+  # Observability: /metrics on the API port, traces to the in-release OTel
+  # Collector, optional gRPC health listener on 9090. pprof stays disabled on
+  # the public listener (enable only with a loopback bind + port-forward).
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_SERVICE_NAME: nusantara-finance-api
+  OTEL_TRACES_SAMPLER_RATIO: "0.2"
+  GRPC_ENABLED: "true"
+  GRPC_PORT: "9090"
+  PPROF_ENABLED: "false"
+
+grpc:
+  enabled: true
+  port: 9090
+
+metrics:
+  enabled: true
+  path: /metrics
+  prometheusAnnotations: true
 
 secretName: nusantara-api-secrets
 
@@ -82,6 +100,9 @@ outboxRelay:
     OUTBOX_RELAY_INTERVAL: 2s
     OUTBOX_RELAY_BATCH_SIZE: "50"
     OUTBOX_RELAY_MAX_ATTEMPTS: "5"
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    OTEL_SERVICE_NAME: nusantara-outbox-relay
+    OTEL_TRACES_SAMPLER_RATIO: "0.2"
   secretEnv:
     KAFKA_SASL_USERNAME: KAFKA_SASL_USERNAME
     KAFKA_SASL_PASSWORD: KAFKA_SASL_PASSWORD
@@ -115,3 +136,51 @@ resources:
 migrationJob:
   enabled: true
   backoffLimit: 2
+
+# In-release observability stack: OpenTelemetry Collector -> Tempo (traces) /
+# Prometheus (metrics) / Loki (logs), with provisioned Grafana datasources and
+# the financial-core dashboard. Services use fixed short names (otel-collector,
+# tempo, loki, prometheus, grafana) because the API/Collector configs address
+# them by those names. Creates no credentials: the Grafana admin password is
+# read from `grafanaAdminSecret` (key `password`) and must be supplied by the
+# operator (ExternalSecret/SealedSecret). Storage is emptyDir; disable this
+# block and point the API at managed endpoints for production if preferred.
+observability:
+  enabled: true
+  otelCollector:
+    image:
+      repository: otel/opentelemetry-collector-contrib
+      tag: "0.116.1"
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 1000m, memory: 512Mi }
+  tempo:
+    image:
+      repository: grafana/tempo
+      tag: "2.6.1"
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 1000m, memory: 1Gi }
+  loki:
+    image:
+      repository: grafana/loki
+      tag: "3.3.2"
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 1000m, memory: 1Gi }
+  prometheus:
+    image:
+      repository: prom/prometheus
+      tag: "v3.1.0"
+    scrapeInterval: 15s
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { cpu: 1000m, memory: 2Gi }
+  grafana:
+    image:
+      repository: grafana/grafana
+      tag: "11.4.0"
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+  grafanaAdminSecret: nusantara-grafana-admin

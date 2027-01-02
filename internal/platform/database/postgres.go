@@ -9,6 +9,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/telemetry"
 )
 
 // DB wraps a pgx connection pool. The pool is safe for concurrent use.
@@ -27,6 +28,8 @@ func Open(ctx context.Context, cfg config.DatabaseConfig, log zerolog.Logger) (*
 	poolCfg.MaxConnLifetime = cfg.MaxConnLifetime
 	poolCfg.MaxConnIdleTime = cfg.MaxConnIdleTime
 	poolCfg.ConnConfig.ConnectTimeout = cfg.ConnectTimeout
+	// Every statement gets a CLIENT span (no-op when tracing is not configured).
+	poolCfg.ConnConfig.Tracer = telemetry.NewPGXTracer("nusantara-finance")
 	if poolCfg.ConnConfig.RuntimeParams == nil {
 		poolCfg.ConnConfig.RuntimeParams = make(map[string]string)
 	}

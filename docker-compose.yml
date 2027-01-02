@@ -155,8 +155,25 @@ services:
       HASURA_ENABLED: ${HASURA_ENABLED:-true}
       HASURA_ACTION_SECRET: ${HASURA_ACTION_SECRET:?HASURA_ACTION_SECRET is required}
       HASURA_EVENT_SECRET: ${HASURA_EVENT_SECRET:?HASURA_EVENT_SECRET is required}
+      # Observability: /metrics (port 8080), gRPC health (9090), pprof (6060,
+      # loopback-only host publish). Tracing exports only when an OTLP endpoint
+      # is provided, e.g. OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+      # together with `docker compose --profile observability up`.
+      METRICS_ENABLED: ${METRICS_ENABLED:-true}
+      METRICS_PATH: ${METRICS_PATH:-/metrics}
+      PPROF_ENABLED: ${PPROF_ENABLED:-true}
+      PPROF_HOST: 0.0.0.0
+      PPROF_PORT: "6060"
+      GRPC_ENABLED: ${GRPC_ENABLED:-true}
+      GRPC_HOST: 0.0.0.0
+      GRPC_PORT: "9090"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-nusantara-finance-api}
+      OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-1.0}
     ports:
       - "127.0.0.1:${API_PORT:-18080}:8080"
+      - "127.0.0.1:${GRPC_HOST_PORT:-19091}:9090"
+      - "127.0.0.1:${PPROF_HOST_PORT:-16060}:6060"
     depends_on:
       postgres:
         condition: service_healthy
@@ -272,6 +289,9 @@ services:
       OUTBOX_RELAY_INTERVAL: ${OUTBOX_RELAY_INTERVAL:-2s}
       OUTBOX_RELAY_BATCH_SIZE: ${OUTBOX_RELAY_BATCH_SIZE:-50}
       OUTBOX_RELAY_MAX_ATTEMPTS: ${OUTBOX_RELAY_MAX_ATTEMPTS:-5}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME_OUTBOX:-nusantara-outbox-relay}
+      OTEL_TRACES_SAMPLER_RATIO: ${OTEL_TRACES_SAMPLER_RATIO:-1.0}
     depends_on:
       postgres:
         condition: service_healthy
@@ -288,6 +308,107 @@ services:
     healthcheck:
       disable: true
 
+  # ---------------------------------------------------------------------------
+  # Observability stack (optional profile: `docker compose --profile observability up`).
+  # OpenTelemetry Collector -> Tempo (traces), Prometheus (metrics), Loki (logs);
+  # Grafana is provisioned with datasources and the financial-core dashboard.
+  # All host ports bind to loopback only.
+  # ---------------------------------------------------------------------------
+  otel-collector:
+    profiles: ["observability"]
+    image: otel/opentelemetry-collector-contrib:${OTEL_COLLECTOR_VERSION:-0.116.1}
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./deploy/observability/otel/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "127.0.0.1:${OTLP_GRPC_HOST_PORT:-14317}:4317"
+      - "127.0.0.1:${OTLP_HTTP_HOST_PORT:-14318}:4318"
+      - "127.0.0.1:${OTEL_METRICS_HOST_PORT:-18889}:8889"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/otelcol-contrib", "--version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  tempo:
+    profiles: ["observability"]
+    image: grafana/tempo:${TEMPO_VERSION:-2.6.1}
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./deploy/observability/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "127.0.0.1:${TEMPO_HOST_PORT:-13200}:3200"
+    security_opt:
+      - no-new-privileges:true
+
+  loki:
+    profiles: ["observability"]
+    image: grafana/loki:${LOKI_VERSION:-3.3.2}
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    volumes:
+      - ./deploy/observability/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:${LOKI_HOST_PORT:-13100}:3100"
+    security_opt:
+      - no-new-privileges:true
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:${PROMETHEUS_VERSION:-v3.1.0}
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    volumes:
+      - ./deploy/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/prometheus/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-19090}:9090"
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:${GRAFANA_VERSION:-11.4.0}
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/dashboard-financial-core.json
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/observability/grafana/dashboard-financial-core.json:/var/lib/grafana/dashboards/dashboard-financial-core.json:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-13000}:3000"
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+
 volumes:
   postgres_data:
   redis_data:
+  tempo_data:
+  loki_data:
+  prometheus_data:
+  grafana_data:

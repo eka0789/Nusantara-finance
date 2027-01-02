@@ -14,8 +14,10 @@ import (
 	"github.com/nusantara-finance/nusantara-finance/internal/app"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/buildinfo"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/grpcsrv"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/logger"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/server"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/telemetry"
 )
 
 func main() {
@@ -67,6 +69,19 @@ func run() int {
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	shutdownTelemetry, err := telemetry.Setup(rootCtx, cfg.Observability, buildinfo.Version, cfg.App.Environment, log)
+	if err != nil {
+		log.Error().Err(err).Msg("telemetry initialization failed")
+		return 1
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTelemetry(flushCtx); err != nil {
+			log.Error().Err(err).Msg("telemetry shutdown failed")
+		}
+	}()
+
 	startupCtx, cancelStartup := context.WithTimeout(rootCtx, cfg.App.StartupTimeout)
 	application, err := app.New(startupCtx, cfg, log)
 	cancelStartup()
@@ -87,8 +102,51 @@ func run() int {
 	}
 
 	srv := server.New(cfg.HTTP, application.Handler())
-	if err := server.Run(rootCtx, srv, listener, cfg.HTTP.ShutdownTimeout, log); err != nil {
-		log.Error().Err(err).Msg("http server stopped with error")
+
+	// Every configured listener runs concurrently; the first failure (or the
+	// termination signal) cancels rootCtx so the remaining servers shut down.
+	errCh := make(chan error, 3)
+	servers := 0
+	go func() {
+		errCh <- server.Run(rootCtx, srv, listener, cfg.HTTP.ShutdownTimeout, log)
+	}()
+	servers++
+
+	if cfg.Observability.GRPCEnabled {
+		grpcListener, err := net.Listen("tcp", cfg.Observability.GRPCAddress())
+		if err != nil {
+			log.Error().Err(err).Str("address", cfg.Observability.GRPCAddress()).Msg("grpc listener failed")
+			return 1
+		}
+		grpcServer := grpcsrv.New(cfg.Observability.OTLPServiceName, application.Metrics(), log)
+		go func() {
+			errCh <- grpcsrv.Run(rootCtx, grpcServer, grpcListener, cfg.HTTP.ShutdownTimeout, log)
+		}()
+		servers++
+	}
+
+	if cfg.Observability.PprofEnabled {
+		pprofListener, err := net.Listen("tcp", cfg.Observability.PprofAddress())
+		if err != nil {
+			log.Error().Err(err).Str("address", cfg.Observability.PprofAddress()).Msg("pprof listener failed")
+			return 1
+		}
+		pprofServer := server.NewPprofServer(cfg.Observability.PprofAddress())
+		go func() {
+			errCh <- server.Run(rootCtx, pprofServer, pprofListener, 5*time.Second, log)
+		}()
+		servers++
+	}
+
+	var firstErr error
+	for i := 0; i < servers; i++ {
+		if err := <-errCh; err != nil && firstErr == nil {
+			firstErr = err
+			stop() // cancel the remaining listeners
+		}
+	}
+	if firstErr != nil {
+		log.Error().Err(firstErr).Msg("server stopped with error")
 		return 1
 	}
 

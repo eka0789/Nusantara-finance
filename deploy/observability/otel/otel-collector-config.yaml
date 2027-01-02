@@ -1,4 +1,7 @@
-# OpenTelemetry Collector: Distributed Tracing (Tempo), Metrics (Prometheus), Centralized JSON Logs (Loki)
+# OpenTelemetry Collector: receives OTLP traces/metrics/logs from the Go
+# services and fans them out to Tempo (traces), a Prometheus exporter endpoint
+# (metrics) and Loki (logs). Service DNS names are identical in Compose and in
+# the Kubernetes base manifests (same namespace).
 receivers:
   otlp:
     protocols:
@@ -9,7 +12,7 @@ receivers:
 
 processors:
   batch:
-    timeout: 5s
+    timeout: 2s
     send_batch_size: 512
   memory_limiter:
     check_interval: 1s
@@ -19,13 +22,27 @@ exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
   otlp/tempo:
-    endpoint: tempo.observability.svc.cluster.local:4317
+    endpoint: tempo:4317
     tls:
-      insecure: false
-  loki:
-    endpoint: http://loki.observability.svc.cluster.local:3100/loki/api/v1/push
+      insecure: true
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
 
 service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
   pipelines:
     traces:
       receivers: [otlp]
@@ -38,4 +55,4 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [loki]
+      exporters: [otlphttp/loki]

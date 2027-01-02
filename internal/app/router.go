@@ -18,8 +18,10 @@ import (
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/config"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/health"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/httpx"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/metrics"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/middleware"
 	"github.com/nusantara-finance/nusantara-finance/internal/platform/ratelimit"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/telemetry"
 	"github.com/nusantara-finance/nusantara-finance/internal/riskcompliance"
 	"github.com/nusantara-finance/nusantara-finance/internal/txengine"
 )
@@ -38,6 +40,7 @@ type Dependencies struct {
 	Merchant       *merchant.Service
 	RiskCompliance *riskcompliance.Service
 	Hasura         *hasura.Handler
+	Metrics        *metrics.Metrics
 }
 
 // NewRouter builds the Gin engine and registers every Phase 1 route.
@@ -63,7 +66,12 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 		return nil, fmt.Errorf("configure trusted proxies: %w", err)
 	}
 
+	if deps.Metrics != nil && deps.Config.Observability.MetricsEnabled {
+		// RED metrics run outermost so even panics recovered below are counted.
+		router.Use(deps.Metrics.HTTPMiddleware(deps.Config.App.Name, deps.Config.Observability.MetricsPath))
+	}
 	router.Use(
+		telemetry.HTTPTracing(deps.Config.App.Name),
 		middleware.RequestID(),
 		middleware.RequestLogger(deps.Logger),
 		middleware.Recovery(),
@@ -77,6 +85,11 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	probes := health.NewHandler(deps.Config.App.Name, buildinfo.Version, deps.Health)
 	router.GET("/health/live", probes.Live)
 	router.GET("/health/ready", probes.Ready)
+	if deps.Metrics != nil && deps.Config.Observability.MetricsEnabled {
+		// Prometheus exposition endpoint. Scrapers reach it in-cluster; the
+		// public WAF ingress must not expose /metrics (see docs/OBSERVABILITY.md).
+		router.GET(deps.Config.Observability.MetricsPath, gin.WrapH(deps.Metrics.Handler()))
+	}
 
 	info := func(c *gin.Context) {
 		httpx.Respond(c, 200, buildinfo.Current(deps.Config.App.Name))

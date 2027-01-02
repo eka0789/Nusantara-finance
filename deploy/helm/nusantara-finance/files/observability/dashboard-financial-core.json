@@ -1,0 +1,130 @@
+{
+  "title": "Nusantara Finance — Financial Core & SLO Overview",
+  "uid": "nusantara-financial-core-slo",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "tags": ["nusantara-finance", "slo", "financial-core"],
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": "label_values(http_requests_total, service)",
+        "current": { "text": "nusantara-finance-api", "value": "nusantara-finance-api" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "API Availability (5xx-free, Target 99.95%)",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "percentunit", "min": 0, "max": 1, "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "orange", "value": 0.999 }, { "color": "green", "value": 0.9995 } ] } }
+      },
+      "targets": [
+        { "refId": "A", "expr": "1 - (sum(rate(http_requests_total{service=\"$service\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total{service=\"$service\"}[5m])), 1))" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Outbox Queue Lag (Pending)",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 100 }, { "color": "red", "value": 500 } ] } }
+      },
+      "targets": [ { "refId": "A", "expr": "nusantara_outbox_pending_events" } ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Ledger Invariant Breaks (Must be 0)",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }
+      },
+      "targets": [ { "refId": "A", "expr": "nusantara_ledger_unbalanced_journals_total" } ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "API Latency p50 / p95 / p99",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "p50", "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{service=\"$service\"}[5m])) by (le))" },
+        { "refId": "B", "legendFormat": "p95", "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"$service\"}[5m])) by (le))" },
+        { "refId": "C", "legendFormat": "p99", "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"$service\"}[5m])) by (le))" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Ledger Posting Latency p50 / p95 / p99",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "p50", "expr": "histogram_quantile(0.50, sum(rate(financial_ledger_post_duration_seconds_bucket{status=\"ok\"}[5m])) by (le))" },
+        { "refId": "B", "legendFormat": "p95", "expr": "histogram_quantile(0.95, sum(rate(financial_ledger_post_duration_seconds_bucket{status=\"ok\"}[5m])) by (le))" },
+        { "refId": "C", "legendFormat": "p99", "expr": "histogram_quantile(0.99, sum(rate(financial_ledger_post_duration_seconds_bucket{status=\"ok\"}[5m])) by (le))" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "HTTP Request Rate by Route & Status",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{route}} {{status}}", "expr": "sum by (route, status) (rate(http_requests_total{service=\"$service\"}[1m]))" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "PostgreSQL Pool Connections (acquired / idle / max)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "acquired", "expr": "nusantara_db_pool_acquired_connections" },
+        { "refId": "B", "legendFormat": "idle", "expr": "nusantara_db_pool_idle_connections" },
+        { "refId": "C", "legendFormat": "max", "expr": "nusantara_db_pool_max_connections" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "gRPC Handled RPCs by Code",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 22 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{grpc_service}}/{{grpc_method}} {{grpc_code}}", "expr": "sum by (grpc_service, grpc_method, grpc_code) (rate(grpc_server_handled_total[1m]))" }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Outbox Pending / Failed Events",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 22 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "targets": [
+        { "refId": "A", "legendFormat": "pending", "expr": "nusantara_outbox_pending_events" },
+        { "refId": "B", "legendFormat": "failed", "expr": "nusantara_outbox_failed_events" }
+      ]
+    }
+  ]
+}

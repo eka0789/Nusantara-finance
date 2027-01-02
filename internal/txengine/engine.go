@@ -19,14 +19,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/nusantara-finance/nusantara-finance/internal/money"
+	"github.com/nusantara-finance/nusantara-finance/internal/platform/metrics"
 )
 
 // Engine coordinates Phase 5 transaction lifecycle, internal transfers with
 // fees, pending authorization, reversals, statements, history, and outbox publishing.
 type Engine struct {
-	db   *pgxpool.Pool
-	auth Authorizer
+	db      *pgxpool.Pool
+	auth    Authorizer
+	metrics *metrics.Metrics
 }
+
+// SetMetrics attaches Prometheus collectors. It is optional so tests can run
+// the engine without observability.
+func (e *Engine) SetMetrics(m *metrics.Metrics) { e.metrics = m }
 
 func NewEngine(db *pgxpool.Pool, auth Authorizer) (*Engine, error) {
 	if db == nil {
@@ -242,7 +248,9 @@ func (e *Engine) CreateInternalTransfer(ctx context.Context, p Principal, req Cr
 // the balanced double-entry journal (2-leg or 3-leg with fee), updates balance
 // projections atomically under FOR UPDATE row locks, transitions to COMPLETED,
 // and writes outbox + audit events. Caller must commit tx before reporting COMPLETED.
-func (e *Engine) executePostingAndCompleteTx(ctx context.Context, tx pgx.Tx, p Principal, out *Transaction, src, dst lockedWallet, journalIdemKey string) error {
+func (e *Engine) executePostingAndCompleteTx(ctx context.Context, tx pgx.Tx, p Principal, out *Transaction, src, dst lockedWallet, journalIdemKey string) (err error) {
+	start := time.Now()
+	defer func() { e.metrics.ObserveLedgerPost(time.Since(start), err) }()
 	if err := transitionStatusTx(ctx, tx, out, StatusProcessing, p.UserID, "posting double-entry ledger journal", nil); err != nil {
 		return err
 	}

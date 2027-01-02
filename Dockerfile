@@ -42,7 +42,9 @@ LABEL org.opencontainers.image.title="Nusantara Finance API" \
       org.opencontainers.image.vendor="Nusantara Finance"
 
 USER 65532:65532
-EXPOSE 8080
+# 8080: HTTP API + /metrics + /health/*; 9090: optional gRPC health/reflection
+# (GRPC_ENABLED=true). pprof (PPROF_*) stays on a private admin port.
+EXPOSE 8080 9090
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD ["/app/api", "healthcheck"]

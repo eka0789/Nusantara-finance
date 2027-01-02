@@ -33,6 +33,10 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: nusantara-hasura
+        # Prometheus scrapes /metrics on the API port (in-namespace).
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
       ports:
         - protocol: TCP
           port: 8080
@@ -60,6 +64,14 @@ spec:
       ports:
         - protocol: TCP
           port: 9092
+    # OTLP/gRPC trace export to the in-namespace OpenTelemetry Collector.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: otel-collector
+      ports:
+        - protocol: TCP
+          port: 4317
     - to:
         - namespaceSelector:
             matchLabels:
@@ -308,6 +320,133 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Observability stack (otel-collector, tempo, loki, prometheus, grafana):
+# only the flows required for scraping, trace/log shipping and Grafana queries
+# are permitted in addition to the namespace-wide default deny.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nusantara-observability-policy
+  namespace: nusantara-finance
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: nusantara-observability
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # API and outbox relay -> OTel Collector (OTLP/gRPC).
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nusantara-api
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nusantara-outbox-relay
+      ports:
+        - protocol: TCP
+          port: 4317
+    # Prometheus -> OTel Collector metric exporter and self-telemetry.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 8889
+        - protocol: TCP
+          port: 8888
+    # OTel Collector -> Tempo (OTLP/gRPC) and Loki (OTLP/HTTP).
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: otel-collector
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 3100
+    # Grafana -> Prometheus / Tempo / Loki query APIs.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+      ports:
+        - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 3200
+        - protocol: TCP
+          port: 3100
+  egress:
+    # OTel Collector -> Tempo, Loki and kube-dns.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tempo
+      ports:
+        - protocol: TCP
+          port: 4317
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: loki
+      ports:
+        - protocol: TCP
+          port: 3100
+    # Prometheus -> API /metrics and OTel Collector exporters.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nusantara-api
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: otel-collector
+      ports:
+        - protocol: TCP
+          port: 8889
+        - protocol: TCP
+          port: 8888
+    # Grafana -> Prometheus / Tempo / Loki.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 9090
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tempo
+      ports:
+        - protocol: TCP
+          port: 3200
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: loki
+      ports:
+        - protocol: TCP
+          port: 3100
     - to:
         - namespaceSelector:
             matchLabels:

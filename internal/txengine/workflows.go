@@ -283,7 +283,9 @@ func (e *Engine) ResolveUnknownFailed(ctx context.Context, p Principal, txID, fa
 // offsetting REVERSAL journal (inverting principal and fee entries), linking
 // ledger.journal_reversals, updating balance projections, and transitioning
 // COMPLETED -> REVERSED.
-func (e *Engine) ReverseTransaction(ctx context.Context, p Principal, txID, reason, idempotencyKey string) (Transaction, error) {
+func (e *Engine) ReverseTransaction(ctx context.Context, p Principal, txID, reason, idempotencyKey string) (result Transaction, fnErr error) {
+	start := time.Now()
+	defer func() { e.metrics.ObserveLedgerPost(time.Since(start), fnErr) }()
 	reason = strings.TrimSpace(reason)
 	if !isValidUUID(txID) || reason == "" {
 		return Transaction{}, ErrInvalidInput

@@ -47,8 +47,8 @@ func NewHandler(cfg config.HasuraConfig, db *pgxpool.Pool, idSvc *identity.Servi
 }
 
 // RegisterRoutes mounts the internal Hasura webhook endpoints.
-func (h *Handler) RegisterRoutes(router *gin.Engine) {
-	group := router.Group("/internal/hasura")
+func (h *Handler) RegisterRoutes(router *gin.Engine, mw ...gin.HandlerFunc) {
+	group := router.Group("/internal/hasura", mw...)
 	group.GET("/auth", h.auth)
 	group.POST("/actions", h.action)
 	group.POST("/events", h.event)

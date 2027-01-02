@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -19,11 +20,30 @@ func (s *Service) RefundPaymentOrder(ctx context.Context, p Principal, originalO
 		return PaymentOrder{}, err
 	}
 
+	reqHash, err := hashPayload(map[string]any{"originalOrderId": originalOrderID, "reason": reason})
+	if err != nil {
+		return PaymentOrder{}, err
+	}
+
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return PaymentOrder{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+
+	scope := "payments.refund:" + p.UserID
+	if err := lockIdempotencyScope(ctx, tx, scope, idempotencyKey); err != nil {
+		return PaymentOrder{}, err
+	}
+	if cached, found, err := checkIdempotency(ctx, tx, scope, idempotencyKey, reqHash); err != nil {
+		return PaymentOrder{}, err
+	} else if found {
+		var prev PaymentOrder
+		if err := json.Unmarshal(cached, &prev); err != nil {
+			return PaymentOrder{}, err
+		}
+		return prev, nil
+	}
 
 	var origRef, provCode, provRef, direction, status, accountID, walletID, walletLA, currency, tenantID string
 	var amount int64
@@ -130,6 +150,9 @@ func (s *Service) RefundPaymentOrder(ctx context.Context, p Principal, originalO
 		_ = writeAudit(ctx, tx2, p.UserID, tenantID, "payment.refunded", "payment_order", originalOrderID, map[string]any{
 			"refundOrderId": refundOrder.ID, "reason": reason,
 		})
+	}
+	if err := saveIdempotency(ctx, tx2, scope, idempotencyKey, reqHash, 201, refundOrder, refundOrder.ID); err != nil {
+		return refundOrder, mapPGError(err)
 	}
 	if err := tx2.Commit(ctx); err != nil {
 		return refundOrder, mapPGError(err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	goredis "github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -105,7 +107,12 @@ func TestHTTPTracingExtractsTraceparentAndSetsStatus(t *testing.T) {
 	}
 	attrs := map[string]string{}
 	for _, a := range first.Attributes() {
-		attrs[string(a.Key)] = a.Value.Emit()
+		switch a.Value.Type() {
+		case attribute.STRING:
+			attrs[string(a.Key)] = a.Value.AsString()
+		case attribute.INT64:
+			attrs[string(a.Key)] = strconv.FormatInt(a.Value.AsInt64(), 10)
+		}
 	}
 	if attrs["http.route"] != "/ok/:id" || attrs["http.response.status_code"] != "200" {
 		t.Errorf("unexpected attributes: %v", attrs)

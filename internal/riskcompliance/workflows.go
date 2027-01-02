@@ -28,6 +28,25 @@ func (s *Service) AttachEvidence(ctx context.Context, p Principal, caseScope, ca
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	var caseTenantID string
+	switch caseScope {
+	case "RISK_CASE":
+		if err := tx.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM risk.risk_cases WHERE id = $1::uuid`, caseID).Scan(&caseTenantID); err != nil {
+			return CaseEvidence{}, mapPGError(err)
+		}
+	case "AML_CASE":
+		if err := tx.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM compliance.screening_cases WHERE id = $1::uuid`, caseID).Scan(&caseTenantID); err != nil {
+			return CaseEvidence{}, mapPGError(err)
+		}
+	case "SAR":
+		if err := tx.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM compliance.suspicious_activity_reports WHERE id = $1::uuid`, caseID).Scan(&caseTenantID); err != nil {
+			return CaseEvidence{}, mapPGError(err)
+		}
+	}
+	if p.TenantID != "" && caseTenantID != "" && p.TenantID != caseTenantID {
+		return CaseEvidence{}, ErrForbidden
+	}
+
 	sum := sha256.Sum256([]byte(caseScope + "|" + caseID + "|" + evidenceType + "|" + refID + "|" + summary))
 	var ev CaseEvidence
 	err = tx.QueryRow(ctx, `
@@ -62,6 +81,14 @@ func (s *Service) UpdateAlertStatus(ctx context.Context, p Principal, alertID, s
 		return RiskAlert{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+
+	var alertTenantID string
+	if err := tx.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM risk.alerts WHERE id = $1::uuid FOR UPDATE`, alertID).Scan(&alertTenantID); err != nil {
+		return RiskAlert{}, mapPGError(err)
+	}
+	if p.TenantID != "" && alertTenantID != "" && p.TenantID != alertTenantID {
+		return RiskAlert{}, ErrForbidden
+	}
 
 	var a RiskAlert
 	err = tx.QueryRow(ctx, `
@@ -99,6 +126,14 @@ func (s *Service) ProposeRiskCaseOutcome(ctx context.Context, p Principal, caseI
 		return RiskCase{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+
+	var caseTenantID string
+	if err := tx.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM risk.risk_cases WHERE id = $1::uuid FOR UPDATE`, caseID).Scan(&caseTenantID); err != nil {
+		return RiskCase{}, mapPGError(err)
+	}
+	if p.TenantID != "" && caseTenantID != "" && p.TenantID != caseTenantID {
+		return RiskCase{}, ErrForbidden
+	}
 
 	var rc RiskCase
 	err = tx.QueryRow(ctx, `
@@ -147,6 +182,9 @@ func (s *Service) ApproveRiskCaseOutcome(ctx context.Context, p Principal, caseI
 		Scan(&makerID, &status, &proposed, &origDecisionID, &userID, &tenantID, &riskScore)
 	if err != nil {
 		return RiskCase{}, mapPGError(err)
+	}
+	if p.TenantID != "" && tenantID != "" && p.TenantID != tenantID {
+		return RiskCase{}, ErrForbidden
 	}
 	if status != "PENDING_CHECKER" || proposed == "" {
 		return RiskCase{}, ErrConflict
@@ -235,6 +273,14 @@ func (s *Service) ProposeAMLOutcome(ctx context.Context, p Principal, amlCaseID,
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	var amlTenantID string
+	if err := tx.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM compliance.screening_cases WHERE id = $1::uuid FOR UPDATE`, amlCaseID).Scan(&amlTenantID); err != nil {
+		return AMLScreeningCase{}, mapPGError(err)
+	}
+	if p.TenantID != "" && amlTenantID != "" && p.TenantID != amlTenantID {
+		return AMLScreeningCase{}, ErrForbidden
+	}
+
 	var out AMLScreeningCase
 	err = tx.QueryRow(ctx, `
 		UPDATE compliance.screening_cases
@@ -270,10 +316,13 @@ func (s *Service) ApproveAMLOutcome(ctx context.Context, p Principal, amlCaseID 
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var makerID, status, proposed string
-	if err := tx.QueryRow(ctx, `SELECT coalesce(maker_user_id::text,''), status, coalesce(proposed_outcome,'') FROM compliance.screening_cases WHERE id = $1::uuid FOR UPDATE`, amlCaseID).
-		Scan(&makerID, &status, &proposed); err != nil {
+	var makerID, status, proposed, amlTenantID string
+	if err := tx.QueryRow(ctx, `SELECT coalesce(maker_user_id::text,''), status, coalesce(proposed_outcome,''), coalesce(tenant_id::text,'') FROM compliance.screening_cases WHERE id = $1::uuid FOR UPDATE`, amlCaseID).
+		Scan(&makerID, &status, &proposed, &amlTenantID); err != nil {
 		return AMLScreeningCase{}, mapPGError(err)
+	}
+	if p.TenantID != "" && amlTenantID != "" && p.TenantID != amlTenantID {
+		return AMLScreeningCase{}, ErrForbidden
 	}
 	if status != "PENDING_APPROVAL" || proposed == "" {
 		return AMLScreeningCase{}, ErrConflict
@@ -336,6 +385,9 @@ func (s *Service) DraftSAR(ctx context.Context, p Principal, screeningCaseID str
 		Scan(&userID, &tenantID); err != nil {
 		return SuspiciousActivityReport{}, mapPGError(err)
 	}
+	if p.TenantID != "" && tenantID != "" && p.TenantID != tenantID {
+		return SuspiciousActivityReport{}, ErrForbidden
+	}
 	evRaw, _ := json.Marshal(evRefs)
 	if evRefs == nil {
 		evRaw = []byte("[]")
@@ -397,6 +449,9 @@ func (s *Service) ApproveAndSubmitSAR(ctx context.Context, p Principal, sarID st
 			&sar.AdapterCode, &sar.AdapterVersion, &sar.SchemaVersion, &sar.Status, &sar.MakerUserID, &sar.CreatedAt)
 	if err != nil {
 		return SuspiciousActivityReport{}, mapPGError(err)
+	}
+	if p.TenantID != "" && tenantID != "" && p.TenantID != tenantID {
+		return SuspiciousActivityReport{}, ErrForbidden
 	}
 	if sar.Status != "PENDING_APPROVAL" {
 		return SuspiciousActivityReport{}, ErrConflict

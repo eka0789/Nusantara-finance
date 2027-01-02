@@ -89,17 +89,20 @@ func (s *Service) CreateWallet(ctx context.Context, p Principal, accountID, wall
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var ownerID, tenantID, status string
+	var ownerID, tenantID, status, accountCurrency string
 	err = tx.QueryRow(ctx, `
-		SELECT owner_user_id::text, coalesce(tenant_id::text,''), status
+		SELECT owner_user_id::text, coalesce(tenant_id::text,''), status, trim(currency)
 		FROM accounts.accounts
 		WHERE id = $1::uuid
-		FOR UPDATE`, accountID).Scan(&ownerID, &tenantID, &status)
+		FOR UPDATE`, accountID).Scan(&ownerID, &tenantID, &status, &accountCurrency)
 	if err != nil {
 		return Wallet{}, mapPGError(err)
 	}
 	if err := s.canAccessOwner(ctx, p, "wallet.create", accountID, ownerID, tenantID); err != nil {
 		return Wallet{}, err
+	}
+	if accountCurrency != spec.Code {
+		return Wallet{}, fmt.Errorf("%w: account is %s, wallet is %s", ErrCurrencyMismatch, accountCurrency, spec.Code)
 	}
 	if status == AccountStatusFrozen {
 		return Wallet{}, ErrAccountFrozen

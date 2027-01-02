@@ -162,6 +162,16 @@ func (s *Service) canAccessOwner(ctx context.Context, p Principal, perm, resourc
 	if s.auth == nil {
 		return ErrForbidden
 	}
+	// Non-owner access requires BOTH the operation permission and an elevated
+	// operational/financial permission. This stops settlement/reconciliation
+	// roles from creating payment orders against another customer's wallet.
+	ok, err := s.auth.HasPermission(ctx, p, perm, resourceID, ownerID, tenantID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrForbidden
+	}
 	for _, ep := range []string{"settlement.manage", "payment.refund", "reconciliation.run"} {
 		ok, err := s.auth.HasPermission(ctx, p, ep, resourceID, ownerID, tenantID)
 		if err != nil {

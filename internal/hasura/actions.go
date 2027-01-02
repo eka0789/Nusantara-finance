@@ -143,6 +143,11 @@ func (h *Handler) writeActionError(c *gin.Context, actionName string, err error)
 	for _, m := range table {
 		if errors.Is(err, m.target) {
 			msg := err.Error()
+			if errors.Is(err, identity.ErrResetDelivery) {
+				// Never expose mail/SMS transport details to GraphQL clients.
+				msg = "password reset delivery failed"
+				h.log.Error().Err(err).Str("action", actionName).Msg("password reset delivery failed")
+			}
 			if m.status >= 500 {
 				msg = "internal error"
 			}

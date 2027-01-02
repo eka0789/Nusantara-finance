@@ -148,6 +148,9 @@ func (e *Engine) CancelTransaction(ctx context.Context, p Principal, txID, reaso
 	if err != nil {
 		return Transaction{}, err
 	}
+	if p.TenantID != "" && out.TenantID != "" && p.TenantID != out.TenantID {
+		return Transaction{}, ErrForbidden
+	}
 	if err := e.canAccessOwner(ctx, p, "transaction.cancel", out.ID, out.InitiatedBy, out.TenantID); err != nil {
 		return Transaction{}, err
 	}
@@ -198,6 +201,9 @@ func (e *Engine) MarkUnknown(ctx context.Context, p Principal, txID, reason stri
 	if err != nil {
 		return Transaction{}, err
 	}
+	if p.TenantID != "" && out.TenantID != "" && p.TenantID != out.TenantID {
+		return Transaction{}, ErrForbidden
+	}
 	if !CanTransition(out.Status, StatusUnknown) {
 		return Transaction{}, fmt.Errorf("%w: %s -> UNKNOWN", ErrInvalidTransition, out.Status)
 	}
@@ -243,6 +249,9 @@ func (e *Engine) ResolveUnknownFailed(ctx context.Context, p Principal, txID, fa
 	out, err := loadTransactionForUpdate(ctx, tx, txID)
 	if err != nil {
 		return Transaction{}, err
+	}
+	if p.TenantID != "" && out.TenantID != "" && p.TenantID != out.TenantID {
+		return Transaction{}, ErrForbidden
 	}
 	if out.Status != StatusUnknown || out.JournalID != "" {
 		return Transaction{}, fmt.Errorf("%w: cannot mark as FAILED", ErrInvalidTransition)
@@ -325,6 +334,9 @@ func (e *Engine) ReverseTransaction(ctx context.Context, p Principal, txID, reas
 	if err != nil {
 		return Transaction{}, err
 	}
+	if p.TenantID != "" && out.TenantID != "" && p.TenantID != out.TenantID {
+		return Transaction{}, ErrForbidden
+	}
 	if out.Status == StatusReversed || out.ReversalJournalID != "" {
 		return Transaction{}, ErrAlreadyReversed
 	}
@@ -390,24 +402,28 @@ func (e *Engine) ReverseTransaction(ctx context.Context, p Principal, txID, reas
 
 	type lockedProj struct {
 		id               string
+		currency         string
+		status           string
 		normalBalance    string
 		allowNegative    bool
 		postedBalance    int64
 		availableBalance int64
 	}
 	pRows, err := tx.Query(ctx, `
-		SELECT ledger_account_id::text, normal_balance, allow_negative, posted_balance, available_balance
-		FROM ledger.balance_projections
-		WHERE ledger_account_id = ANY($1::uuid[])
-		ORDER BY ledger_account_id ASC
-		FOR UPDATE`, sortedIDs)
+		SELECT bp.ledger_account_id::text, trim(bp.currency), la.status, bp.normal_balance, bp.allow_negative,
+		       bp.posted_balance, bp.available_balance
+		FROM ledger.balance_projections bp
+		JOIN ledger.ledger_accounts la ON la.id = bp.ledger_account_id
+		WHERE bp.ledger_account_id = ANY($1::uuid[])
+		ORDER BY bp.ledger_account_id ASC
+		FOR UPDATE OF bp`, sortedIDs)
 	if err != nil {
 		return Transaction{}, mapPGError(err)
 	}
 	projs := make(map[string]*lockedProj, len(sortedIDs))
 	for pRows.Next() {
 		var lp lockedProj
-		if err := pRows.Scan(&lp.id, &lp.normalBalance, &lp.allowNegative, &lp.postedBalance, &lp.availableBalance); err != nil {
+		if err := pRows.Scan(&lp.id, &lp.currency, &lp.status, &lp.normalBalance, &lp.allowNegative, &lp.postedBalance, &lp.availableBalance); err != nil {
 			pRows.Close()
 			return Transaction{}, err
 		}
@@ -416,6 +432,19 @@ func (e *Engine) ReverseTransaction(ctx context.Context, p Principal, txID, reas
 	pRows.Close()
 	if err := pRows.Err(); err != nil {
 		return Transaction{}, err
+	}
+	if len(projs) != len(sortedIDs) {
+		return Transaction{}, ErrNotFound
+	}
+	for _, id := range sortedIDs {
+		lp := projs[id]
+		if lp.currency != out.Currency {
+			return Transaction{}, ErrCurrencyMismatch
+		}
+		// Reversals may return funds to a frozen wallet, but never to a closed one.
+		if lp.status != "ACTIVE" && lp.status != "FROZEN" {
+			return Transaction{}, ErrAccountClosed
+		}
 	}
 
 	runningPosted := make(map[string]int64, len(sortedIDs))

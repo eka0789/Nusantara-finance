@@ -210,15 +210,15 @@ func (s *Service) Refresh(ctx context.Context, raw string) (TokenPair, error) {
 		return TokenPair{}, err
 	}
 	defer tx.Rollback(ctx)
-	var tokenID, sessionID, userID, tenantID string
+	var tokenID, sessionID, userID, tenantID, userStatus string
 	var consumed *time.Time
-	var expires time.Time
+	var expires, sessionExpires time.Time
 	var revoked *time.Time
-	err = tx.QueryRow(ctx, `SELECT rt.id::text,rt.session_id::text,s.user_id::text,coalesce(s.tenant_id::text,''),rt.consumed_at,rt.expires_at,s.revoked_at FROM identity.refresh_tokens rt JOIN identity.sessions s ON s.id=rt.session_id WHERE rt.token_hash=$1 FOR UPDATE OF rt,s`, TokenHash(s.cfg.TokenPepper, raw)).Scan(&tokenID, &sessionID, &userID, &tenantID, &consumed, &expires, &revoked)
+	err = tx.QueryRow(ctx, `SELECT rt.id::text,rt.session_id::text,s.user_id::text,coalesce(s.tenant_id::text,''),rt.consumed_at,rt.expires_at,s.revoked_at,s.expires_at,u.status FROM identity.refresh_tokens rt JOIN identity.sessions s ON s.id=rt.session_id JOIN identity.users u ON u.id=s.user_id WHERE rt.token_hash=$1 FOR UPDATE OF rt,s`, TokenHash(s.cfg.TokenPepper, raw)).Scan(&tokenID, &sessionID, &userID, &tenantID, &consumed, &expires, &revoked, &sessionExpires, &userStatus)
 	if err != nil {
 		return TokenPair{}, ErrInvalidToken
 	}
-	if revoked != nil || expires.Before(time.Now()) {
+	if revoked != nil || expires.Before(time.Now()) || !sessionExpires.After(time.Now()) || userStatus != "active" {
 		return TokenPair{}, ErrInvalidToken
 	}
 	if consumed != nil {
@@ -449,7 +449,9 @@ func (s *Service) CompletePasswordReset(ctx context.Context, raw, password strin
 	if err != nil || consumed != nil || expires.Before(time.Now()) {
 		return ErrInvalidToken
 	}
-	_, err = tx.Exec(ctx, `UPDATE identity.password_resets SET consumed_at=now() WHERE id=$1::uuid`, resetID)
+	// Consume the presented token and invalidate every other outstanding reset
+	// token for this user so older reset links cannot be replayed afterwards.
+	_, err = tx.Exec(ctx, `UPDATE identity.password_resets SET consumed_at=now() WHERE id=$1::uuid OR (user_id=$2::uuid AND consumed_at IS NULL)`, resetID, userID)
 	if err != nil {
 		return err
 	}

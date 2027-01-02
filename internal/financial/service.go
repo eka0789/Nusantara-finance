@@ -80,9 +80,18 @@ func (s *Service) canAccessOwner(ctx context.Context, p Principal, perm, resourc
 	if p.UserID == ownerID {
 		return s.requirePermission(ctx, p, perm, resourceID, ownerID, tenantID)
 	}
-	// Non-owner access requires elevated operational/financial/audit permissions
-	// so customers cannot access other customers' accounts or wallets (IDOR).
+	// Non-owner access requires BOTH the operation permission and an elevated
+	// operational/financial/audit permission so customers cannot access other
+	// customers' accounts or wallets (IDOR) and read-only elevated roles cannot
+	// initiate transfers or create wallets on someone else's behalf.
 	if s.auth == nil {
+		return ErrForbidden
+	}
+	ok, err := s.auth.HasPermission(ctx, p, perm, resourceID, ownerID, tenantID)
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return ErrForbidden
 	}
 	elevatedPerms := []string{"account.manage"}

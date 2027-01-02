@@ -612,6 +612,7 @@ func checkDebitLimitsTx(ctx context.Context, tx pgx.Tx, accountID string, amount
 		FROM ledger.journal_entries je
 		JOIN accounts.wallets w ON w.ledger_account_id = je.ledger_account_id
 		WHERE w.account_id = $1::uuid
+		  AND je.currency = w.currency
 		  AND je.side = 'DEBIT'
 		  AND je.posted_at >= date_trunc('month', now())`, accountID).Scan(&dailyUsed, &monthlyUsed); err != nil {
 		return err
@@ -639,6 +640,7 @@ func checkCreditLimitsTx(ctx context.Context, tx pgx.Tx, accountID, ledgerAccoun
 		FROM ledger.journal_entries je
 		JOIN accounts.wallets w ON w.ledger_account_id = je.ledger_account_id
 		WHERE w.account_id = $1::uuid
+		  AND je.currency = w.currency
 		  AND je.side = 'CREDIT'
 		  AND je.posted_at >= date_trunc('day', now())`, accountID).Scan(&dailyCredited); err != nil {
 		return err
@@ -714,6 +716,17 @@ func (e *Engine) canAccessOwner(ctx context.Context, p Principal, perm, resource
 		return e.requirePermission(ctx, p, perm, resourceID, ownerID, tenantID)
 	}
 	if e.auth == nil {
+		return ErrForbidden
+	}
+	// Non-owner access requires BOTH the requested operation permission and an
+	// elevated authorizer/audit permission. This prevents roles that only hold
+	// transaction.authorize (e.g. OPERATIONS) from initiating transfers on behalf
+	// of another customer.
+	ok, err := e.auth.HasPermission(ctx, p, perm, resourceID, ownerID, tenantID)
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return ErrForbidden
 	}
 	elevated := []string{"transaction.authorize"}

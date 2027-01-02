@@ -2,7 +2,6 @@ package customer
 
 import (
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -100,4 +99,3 @@ func objectURL(base, docID, sig string, expires time.Time) string {
 	q := url.Values{"expires": {fmt.Sprint(expires.Unix())}, "signature": {sig}}
 	return strings.TrimRight(base, "/") + "/api/v1/customer/documents/" + url.PathEscape(docID) + "?" + q.Encode()
 }
-func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }

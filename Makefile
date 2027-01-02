@@ -50,10 +50,11 @@ test-integration: env ## Start PostgreSQL/Redis and run all tests, including int
 	$(DOCKER_COMPOSE) up -d --wait postgres redis
 	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" TEST_REDIS_URL="$(TEST_REDIS_URL)" $(GO) test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./...
 
-build: ## Build api and migrate binaries into bin/
+build: ## Build api, migrate and outbox-relay binaries into bin/
 	@mkdir -p bin
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/api ./cmd/api
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "-s -w" -o bin/migrate ./cmd/migrate
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/outbox-relay ./cmd/outbox-relay
 
 run: ## Run the API on the host (requires .env values exported in your shell)
 	$(GO) run ./cmd/api

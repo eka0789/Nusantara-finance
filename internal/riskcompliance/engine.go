@@ -312,6 +312,11 @@ func (s *Service) requirePermission(ctx context.Context, p Principal, perm, reso
 		return ErrForbidden
 	}
 	if s.auth == nil {
+		// Fail closed for tenant-scoped principals when no authorizer is wired;
+		// only legacy unit/system principals without a tenant stay allowed.
+		if p.TenantID != "" {
+			return ErrForbidden
+		}
 		return nil
 	}
 	ok, err := s.auth.HasPermission(ctx, p, perm, resourceID, ownerID, tenantID)

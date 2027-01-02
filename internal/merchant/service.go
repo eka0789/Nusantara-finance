@@ -286,7 +286,7 @@ func (s *Service) CollectPayment(ctx context.Context, p Principal, merchantID, p
 	if strings.TrimSpace(description) == "" {
 		description = "Merchant payment collection"
 	}
-	if err := s.ensureMerchantAccess(ctx, p, merchantID, false); err != nil {
+	if err := s.ensureMerchantCollectAccess(ctx, p, merchantID); err != nil {
 		return MerchantTransaction{}, err
 	}
 
@@ -628,6 +628,31 @@ func postMultiLegJournalTx(ctx context.Context, tx pgx.Tx, actorID, tenantID, jr
 	return jID, nil
 }
 
+// ensureMerchantCollectAccess authorizes payment collection. Active merchant
+// team members may collect, while non-members must hold merchant.collect in the
+// merchant's tenant. Read-only or settlement roles cannot collect payments.
+func (s *Service) ensureMerchantCollectAccess(ctx context.Context, p Principal, merchantID string) error {
+	if p.UserID == "" {
+		return ErrForbidden
+	}
+	var memberRole string
+	err := s.db.QueryRow(ctx, `SELECT role FROM merchants.merchant_users WHERE merchant_id = $1::uuid AND user_id = $2::uuid AND status = 'ACTIVE'`, merchantID, p.UserID).Scan(&memberRole)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return mapPGError(err)
+	}
+	if s.auth == nil {
+		return ErrForbidden
+	}
+	var targetTenantID string
+	if err := s.db.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM merchants.merchants WHERE id = $1::uuid`, merchantID).Scan(&targetTenantID); err != nil {
+		return mapPGError(err)
+	}
+	return s.requirePermission(ctx, p, "merchant.collect", merchantID, "", targetTenantID)
+}
+
 func (s *Service) ensureMerchantAccess(ctx context.Context, p Principal, merchantID string, manage bool) error {
 	if p.UserID == "" {
 		return ErrForbidden
@@ -662,6 +687,11 @@ func (s *Service) requirePermission(ctx context.Context, p Principal, perm, reso
 		return ErrForbidden
 	}
 	if s.auth == nil {
+		// Fail closed for tenant-scoped principals when no authorizer is wired;
+		// only legacy unit/system principals without a tenant stay allowed.
+		if p.TenantID != "" {
+			return ErrForbidden
+		}
 		return nil
 	}
 	ok, err := s.auth.HasPermission(ctx, p, perm, resourceID, ownerID, tenantID)

@@ -38,7 +38,7 @@ func (s *Service) CreateQRPayment(ctx context.Context, p Principal, walletID, pr
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	const scope = "payments.qr"
+	scope := "payments.qr:" + p.UserID
 	if err := lockIdempotencyScope(ctx, tx, scope, idempotencyKey); err != nil {
 		return PaymentOrder{}, err
 	}
@@ -132,7 +132,7 @@ func (s *Service) CreateVirtualAccount(ctx context.Context, p Principal, walletI
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	const scope = "payments.va"
+	scope := "payments.va:" + p.UserID
 	if err := lockIdempotencyScope(ctx, tx, scope, idempotencyKey); err != nil {
 		return PaymentOrder{}, err
 	}
@@ -298,7 +298,7 @@ func (s *Service) executeOutboundOrder(ctx context.Context, p Principal, orderTy
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	scope := "payments." + strings.ToLower(orderType)
+	scope := "payments." + strings.ToLower(orderType) + ":" + p.UserID
 	if err := lockIdempotencyScope(ctx, tx, scope, idempotencyKey); err != nil {
 		return PaymentOrder{}, err
 	}

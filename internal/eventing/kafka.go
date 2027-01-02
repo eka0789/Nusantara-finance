@@ -47,16 +47,16 @@ var _ txengine.EventSink = (*KafkaSink)(nil)
 // on the first Publish call, so construction succeeds during broker outages.
 func NewKafkaSink(cfg KafkaConfig) (*KafkaSink, error) {
 	if len(cfg.Brokers) == 0 {
-		return nil, errors.New("at least one Kafka broker is required")
+		return nil, errors.New("at least one kafka broker is required")
 	}
 	for _, broker := range cfg.Brokers {
 		if strings.TrimSpace(broker) == "" {
-			return nil, errors.New("Kafka broker address must not be empty")
+			return nil, errors.New("kafka broker address must not be empty")
 		}
 	}
 	topic := strings.TrimSpace(cfg.Topic)
 	if topic == "" {
-		return nil, errors.New("Kafka outbox topic is required")
+		return nil, errors.New("kafka outbox topic is required")
 	}
 	clientID := strings.TrimSpace(cfg.ClientID)
 	if clientID == "" {
@@ -74,7 +74,7 @@ func NewKafkaSink(cfg KafkaConfig) (*KafkaSink, error) {
 		if len(cfg.TLSRootCAPEM) > 0 {
 			pool := x509.NewCertPool()
 			if !pool.AppendCertsFromPEM(cfg.TLSRootCAPEM) {
-				return nil, errors.New("Kafka TLS CA bundle contains no valid certificates")
+				return nil, errors.New("kafka TLS CA bundle contains no valid certificates")
 			}
 			tlsCfg.RootCAs = pool
 		}
@@ -89,7 +89,7 @@ func NewKafkaSink(cfg KafkaConfig) (*KafkaSink, error) {
 	case "plain":
 		opts = append(opts, kgo.SASL(plain.Auth{User: cfg.SASLUsername, Pass: cfg.SASLPassword}.AsMechanism()))
 	default:
-		return nil, fmt.Errorf("unsupported Kafka SASL mechanism %q", cfg.SASLMechanism)
+		return nil, fmt.Errorf("unsupported kafka SASL mechanism %q", cfg.SASLMechanism)
 	}
 	client, err := kgo.NewClient(opts...)
 	if err != nil {

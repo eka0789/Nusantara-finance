@@ -123,6 +123,7 @@ func checkDebitLimitsTx(ctx context.Context, tx pgx.Tx, accountID string, amount
 		FROM ledger.journal_entries je
 		JOIN accounts.wallets w ON w.ledger_account_id = je.ledger_account_id
 		WHERE w.account_id = $1::uuid
+		  AND je.currency = w.currency
 		  AND je.side = 'DEBIT'
 		  AND je.posted_at >= date_trunc('month', now())`, accountID).Scan(&dailyUsed, &monthlyUsed)
 	if err != nil {
@@ -156,6 +157,7 @@ func checkCreditLimitsTx(ctx context.Context, tx pgx.Tx, accountID, ledgerAccoun
 		FROM ledger.journal_entries je
 		JOIN accounts.wallets w ON w.ledger_account_id = je.ledger_account_id
 		WHERE w.account_id = $1::uuid
+		  AND je.currency = w.currency
 		  AND je.side = 'CREDIT'
 		  AND je.posted_at >= date_trunc('day', now())`, accountID).Scan(&dailyCredited)
 	if err != nil {

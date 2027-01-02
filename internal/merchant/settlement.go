@@ -20,6 +20,13 @@ func (s *Service) UpdateSettlementSchedule(ctx context.Context, p Principal, mer
 	if err := s.requirePermission(ctx, p, "settlement.manage", merchantID, "", p.TenantID); err != nil {
 		return SettlementSchedule{}, err
 	}
+	var merchantTenantID string
+	if err := s.db.QueryRow(ctx, `SELECT coalesce(tenant_id::text,'') FROM merchants.merchants WHERE id = $1::uuid`, merchantID).Scan(&merchantTenantID); err != nil {
+		return SettlementSchedule{}, mapPGError(err)
+	}
+	if p.TenantID != "" && merchantTenantID != "" && p.TenantID != merchantTenantID {
+		return SettlementSchedule{}, ErrForbidden
+	}
 	var out SettlementSchedule
 	err := s.db.QueryRow(ctx, `
 		UPDATE settlement.settlement_schedules
@@ -62,6 +69,9 @@ func (s *Service) CreateSettlementBatch(ctx context.Context, p Principal, mercha
 		FOR UPDATE OF m`, merchantID).Scan(&currency, &tenantID, &feeFixed, &feeBPS, &minPayout)
 	if err != nil {
 		return MerchantSettlementBatch{}, mapPGError(err)
+	}
+	if p.TenantID != "" && tenantID != "" && p.TenantID != tenantID {
+		return MerchantSettlementBatch{}, ErrForbidden
 	}
 
 	rows, err := tx.Query(ctx, `
@@ -150,10 +160,18 @@ func (s *Service) ApproveSettlementBatch(ctx context.Context, p Principal, batch
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var makerID, status string
-	if err := tx.QueryRow(ctx, `SELECT maker_user_id::text, status FROM settlement.merchant_settlement_batches WHERE id = $1::uuid FOR UPDATE`, batchID).
-		Scan(&makerID, &status); err != nil {
+	var makerID, status, tenantID string
+	if err := tx.QueryRow(ctx, `
+		SELECT b.maker_user_id::text, b.status, coalesce(m.tenant_id::text,'')
+		FROM settlement.merchant_settlement_batches b
+		JOIN merchants.merchants m ON m.id = b.merchant_id
+		WHERE b.id = $1::uuid
+		FOR UPDATE OF b`, batchID).
+		Scan(&makerID, &status, &tenantID); err != nil {
 		return MerchantSettlementBatch{}, mapPGError(err)
+	}
+	if p.TenantID != "" && tenantID != "" && p.TenantID != tenantID {
+		return MerchantSettlementBatch{}, ErrForbidden
 	}
 	if status != "PENDING_APPROVAL" {
 		return MerchantSettlementBatch{}, ErrConflict

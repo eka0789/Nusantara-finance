@@ -160,6 +160,11 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned to the SDK the app is developed/verified against
+          # (pubspec.lock requires Flutter >=3.38.4). Unpinned "stable"
+          # moved to 3.50.x, which deprecates package:flutter/material.dart
+          # and made `flutter analyze` fail in CI.
+          flutter-version: "3.44.0"
       - working-directory: apps/mobile
         run: |
           flutter pub get
@@ -184,7 +189,7 @@ jobs:
       - name: Build production container image
         run: docker build --build-arg VERSION="${GITHUB_SHA}" --build-arg COMMIT="${GITHUB_SHA}" -t nusantara-finance-api:ci .
       - name: Trivy container vulnerability scan
-        uses: aquasecurity/trivy-action@0.29.0
+        uses: aquasecurity/trivy-action@v0.29.0
         with:
           image-ref: nusantara-finance-api:ci
           severity: HIGH,CRITICAL

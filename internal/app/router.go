@@ -123,7 +123,11 @@ func NewRouter(deps Dependencies) (*gin.Engine, error) {
 	// Hasura webhooks live outside /api/v1: they authenticate with shared
 	// secrets and must never be exposed through public ingress.
 	if deps.Hasura != nil {
-		deps.Hasura.RegisterRoutes(router)
+		var hasuraMW []gin.HandlerFunc
+		if deps.Config.RateLimit.Enabled && deps.RateLimiter != nil {
+			hasuraMW = append(hasuraMW, middleware.RateLimit(deps.RateLimiter, deps.Config.RateLimit))
+		}
+		deps.Hasura.RegisterRoutes(router, hasuraMW...)
 	}
 
 	return router, nil

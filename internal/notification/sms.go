@@ -49,7 +49,14 @@ func NewWebhookSMS(cfg SMSConfig) (*WebhookSMS, error) {
 		endpoint: u,
 		apiKey:   cfg.APIKey,
 		senderID: strings.TrimSpace(cfg.SenderID),
-		client:   &http.Client{Timeout: timeout},
+		client: &http.Client{
+			Timeout: timeout,
+			// Never follow redirects: the API key must only be sent to the
+			// operator-configured gateway endpoint, never to a redirect target.
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}, nil
 }
 

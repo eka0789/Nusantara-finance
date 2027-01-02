@@ -249,6 +249,15 @@ func (s *Service) ReverseJournal(ctx context.Context, p Principal, originalJourn
 	if p.TenantID != "" && origTenantID != "" && p.TenantID != origTenantID {
 		return JournalTransaction{}, ErrForbidden
 	}
+	// Transaction-engine journals must be reversed through ReverseTransaction so
+	// the transaction status, history, and ledger stay consistent.
+	var ownedByTransaction bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM transactions.transactions WHERE journal_id = $1::uuid)`, originalJournalID).Scan(&ownedByTransaction); err != nil {
+		return JournalTransaction{}, mapPGError(err)
+	}
+	if ownedByTransaction {
+		return JournalTransaction{}, fmt.Errorf("%w: use transaction reversal for transaction journals", ErrInvalidInput)
+	}
 
 	var alreadyReversed bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM ledger.journal_reversals WHERE original_journal_id = $1::uuid)`, originalJournalID).
@@ -363,19 +372,25 @@ func (s *Service) GetJournal(ctx context.Context, p Principal, journalID string)
 		return JournalTransaction{}, ErrInvalidInput
 	}
 	var j JournalTransaction
+	var journalTenantID string
 	err := s.db.QueryRow(ctx, `
 		SELECT jt.id::text, jt.reference, coalesce(jt.external_reference,''), jt.journal_type,
 		       trim(jt.currency), jt.status, jt.description, coalesce(jt.idempotency_key,''),
 		       coalesce(jt.reversal_of_id::text,''), coalesce(jr.reversal_journal_id::text,''),
-		       coalesce(jt.posted_by::text,''), jt.effective_at, jt.posted_at, jt.metadata
+		       coalesce(jt.posted_by::text,''), jt.effective_at, jt.posted_at, jt.metadata,
+		       coalesce(jt.tenant_id::text,'')
 		FROM ledger.journal_transactions jt
 		LEFT JOIN ledger.journal_reversals jr ON jr.original_journal_id = jt.id
 		WHERE jt.id = $1::uuid`, journalID).
 		Scan(&j.ID, &j.Reference, &j.ExternalReference, &j.JournalType,
 			&j.Currency, &j.Status, &j.Description, &j.IdempotencyKey,
-			&j.ReversalOfID, &j.ReversedByID, &j.PostedBy, &j.EffectiveAt, &j.PostedAt, &j.Metadata)
+			&j.ReversalOfID, &j.ReversedByID, &j.PostedBy, &j.EffectiveAt, &j.PostedAt, &j.Metadata,
+			&journalTenantID)
 	if err != nil {
 		return JournalTransaction{}, mapPGError(err)
+	}
+	if p.TenantID != "" && journalTenantID != "" && p.TenantID != journalTenantID {
+		return JournalTransaction{}, ErrForbidden
 	}
 
 	rows, err := s.db.Query(ctx, `
@@ -439,6 +454,7 @@ func validateJournalRequest(req PostJournalRequest) error {
 
 type lockedLedgerAccount struct {
 	id               string
+	tenantID         string
 	currency         string
 	normalBalance    string
 	allowNegative    bool
@@ -472,7 +488,7 @@ func postJournalTx(ctx context.Context, tx pgx.Tx, p Principal, req PostJournalR
 	sort.Strings(sortedIDs)
 
 	rows, err := tx.Query(ctx, `
-		SELECT bp.ledger_account_id::text, trim(bp.currency), bp.normal_balance, bp.allow_negative,
+		SELECT bp.ledger_account_id::text, coalesce(la.tenant_id::text,''), trim(bp.currency), bp.normal_balance, bp.allow_negative,
 		       la.status, bp.posted_balance, bp.available_balance, bp.version
 		FROM ledger.balance_projections bp
 		JOIN ledger.ledger_accounts la ON la.id = bp.ledger_account_id
@@ -485,7 +501,7 @@ func postJournalTx(ctx context.Context, tx pgx.Tx, p Principal, req PostJournalR
 	locked := make(map[string]*lockedLedgerAccount, len(sortedIDs))
 	for rows.Next() {
 		var a lockedLedgerAccount
-		if err := rows.Scan(&a.id, &a.currency, &a.normalBalance, &a.allowNegative,
+		if err := rows.Scan(&a.id, &a.tenantID, &a.currency, &a.normalBalance, &a.allowNegative,
 			&a.status, &a.postedBalance, &a.availableBalance, &a.version); err != nil {
 			rows.Close()
 			return JournalTransaction{}, err
@@ -500,9 +516,12 @@ func postJournalTx(ctx context.Context, tx pgx.Tx, p Principal, req PostJournalR
 		return JournalTransaction{}, ErrNotFound
 	}
 
-	// Validate currency and account status for every locked account.
+	// Validate tenant, currency, and account status for every locked account.
 	for _, id := range sortedIDs {
 		a := locked[id]
+		if p.TenantID != "" && a.tenantID != "" && p.TenantID != a.tenantID {
+			return JournalTransaction{}, ErrForbidden
+		}
 		if a.currency != spec.Code {
 			return JournalTransaction{}, fmt.Errorf("%w: account %s is %s, journal is %s", ErrCurrencyMismatch, a.id, a.currency, spec.Code)
 		}

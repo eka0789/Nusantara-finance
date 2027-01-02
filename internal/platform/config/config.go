@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/mail"
 	"net/url"
@@ -654,7 +655,7 @@ func validate(cfg *Config, errs *[]error) {
 			*errs = append(*errs, fmt.Errorf("KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD are required when KAFKA_SASL_MECHANISM is set"))
 		}
 		if cfg.App.IsProduction() && (!cfg.Outbox.KafkaTLS || cfg.Outbox.SASLMechanism == "plain") {
-			*errs = append(*errs, fmt.Errorf("Kafka in production requires KAFKA_TLS_ENABLED=true and a SCRAM SASL mechanism (plain is not allowed)"))
+			*errs = append(*errs, fmt.Errorf("kafka in production requires KAFKA_TLS_ENABLED=true and a SCRAM SASL mechanism (plain is not allowed)"))
 		}
 	default:
 		*errs = append(*errs, fmt.Errorf("KAFKA_SASL_MECHANISM must be scram-sha-256, scram-sha-512, or plain"))
@@ -662,6 +663,8 @@ func validate(cfg *Config, errs *[]error) {
 
 	if cfg.Observability.MetricsPath == "" || !strings.HasPrefix(cfg.Observability.MetricsPath, "/") || strings.ContainsAny(cfg.Observability.MetricsPath, " ?#") {
 		*errs = append(*errs, fmt.Errorf("METRICS_PATH must be an absolute path without whitespace or query string"))
+	} else if collidesWithAppRoutes(cfg.Observability.MetricsPath) {
+		*errs = append(*errs, fmt.Errorf("METRICS_PATH must not collide with application routes (/health/*, /internal/hasura/*, /api/v1)"))
 	}
 	if cfg.Observability.PprofEnabled {
 		if cfg.Observability.PprofPort < 1 || cfg.Observability.PprofPort > 65535 {
@@ -685,7 +688,7 @@ func validate(cfg *Config, errs *[]error) {
 			*errs = append(*errs, fmt.Errorf("GRPC_PORT must differ from HTTP_PORT"))
 		}
 	}
-	if cfg.Observability.OTLPSampleRatio < 0 || cfg.Observability.OTLPSampleRatio > 1 {
+	if math.IsNaN(cfg.Observability.OTLPSampleRatio) || math.IsInf(cfg.Observability.OTLPSampleRatio, 0) || cfg.Observability.OTLPSampleRatio < 0 || cfg.Observability.OTLPSampleRatio > 1 {
 		*errs = append(*errs, fmt.Errorf("OTEL_TRACES_SAMPLER_RATIO must be between 0 and 1"))
 	}
 	if cfg.Observability.OTLPServiceName == "" {
@@ -713,6 +716,17 @@ func validate(cfg *Config, errs *[]error) {
 				*errs = append(*errs, fmt.Errorf("HASURA_ACTION_SECRET and HASURA_EVENT_SECRET must be different in production"))
 			}
 		}
+	}
+}
+
+func collidesWithAppRoutes(path string) bool {
+	switch {
+	case path == "/health/live", path == "/health/ready", path == "/api/v1":
+		return true
+	case strings.HasPrefix(path, "/health/"), strings.HasPrefix(path, "/internal/hasura"), strings.HasPrefix(path, "/api/v1/"):
+		return true
+	default:
+		return false
 	}
 }
 

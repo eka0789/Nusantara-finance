@@ -79,10 +79,18 @@ func (e *Engine) PublishPendingOutbox(ctx context.Context, sink EventSink, batch
 	// Phase B & C: Publish outside DB transaction, then persist delivery outcome.
 	res := OutboxPublishResult{Claimed: len(events)}
 	for _, evt := range events {
+		if ctx.Err() != nil {
+			// Stop on shutdown/cancellation; unprocessed rows keep their lease and
+			// are retried by the next relay cycle.
+			break
+		}
 		if err := sink.Publish(ctx, evt); err != nil {
 			nextAttempts := evt.Attempts + 1
+			// Use a non-canceled context for bookkeeping so a shutdown mid-publish
+			// still persists the retry/backoff outcome instead of leaking the lease.
+			updateCtx := context.WithoutCancel(ctx)
 			if nextAttempts >= maxAttempts {
-				if _, uErr := e.db.Exec(ctx, `
+				if _, uErr := e.db.Exec(updateCtx, `
 					UPDATE platform.outbox_events
 					SET status = 'FAILED', attempts = $2
 					WHERE id = $1`, evt.ID, nextAttempts); uErr != nil {
@@ -90,7 +98,7 @@ func (e *Engine) PublishPendingOutbox(ctx context.Context, sink EventSink, batch
 				}
 			} else {
 				backoff := time.Duration(nextAttempts*nextAttempts) * time.Second
-				if _, uErr := e.db.Exec(ctx, `
+				if _, uErr := e.db.Exec(updateCtx, `
 					UPDATE platform.outbox_events
 					SET attempts = $2, available_at = now() + $3::interval
 					WHERE id = $1`, evt.ID, nextAttempts, backoff.String()); uErr != nil {
@@ -98,9 +106,11 @@ func (e *Engine) PublishPendingOutbox(ctx context.Context, sink EventSink, batch
 				}
 			}
 			res.Failed++
-			continue
+			// Preserve per-aggregate ordering: do not publish later events while an
+			// earlier event in this batch is waiting for retry.
+			break
 		}
-		if _, err := e.db.Exec(ctx, `
+		if _, err := e.db.Exec(context.WithoutCancel(ctx), `
 			UPDATE platform.outbox_events
 			SET status = 'PUBLISHED', attempts = attempts + 1, published_at = now()
 			WHERE id = $1`, evt.ID); err != nil {
